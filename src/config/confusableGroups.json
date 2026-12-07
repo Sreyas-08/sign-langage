@@ -1,0 +1,87 @@
+{
+  "stabilityMultiplier": 1.5,
+  "topTwoMarginThreshold": 0.2,
+  "minDisplayConfidence": 0.25,
+  "noHandGuidanceDelaySeconds": 3,
+  "groups": [
+    {
+      "id": "closed-fist",
+      "name": "Closed-fist letters",
+      "letters": ["A", "E", "M", "N", "O", "S", "T"]
+    },
+    {
+      "id": "curved-aperture",
+      "name": "Curved aperture (C/O)",
+      "letters": ["C", "O"]
+    },
+    {
+      "id": "two-finger-vertical",
+      "name": "Two-finger vertical (R/U/V)",
+      "letters": ["R", "U", "V"]
+    },
+    {
+      "id": "pointing-pgk",
+      "name": "Pointing handshapes (P/G/K)",
+      "letters": ["P", "G", "K"]
+    },
+    {
+      "id": "thumb-pinky-ay",
+      "name": "Thumb/pinky fist pair (A/Y)",
+      "letters": ["A", "Y"]
+    }
+  ],
+  "byLanguage": {
+    "ASL": [
+      {
+        "id": "closed-fist",
+        "name": "Closed-fist letters",
+        "letters": ["A", "E", "M", "N", "O", "S", "T"]
+      },
+      {
+        "id": "curved-aperture",
+        "name": "Curved aperture (C/O)",
+        "letters": ["C", "O"]
+      },
+      {
+        "id": "two-finger-vertical",
+        "name": "Two-finger vertical (R/U/V)",
+        "letters": ["R", "U", "V"]
+      },
+      {
+        "id": "pointing-pgk",
+        "name": "Pointing handshapes (P/G/K)",
+        "letters": ["P", "G", "K"]
+      },
+      {
+        "id": "thumb-pinky-ay",
+        "name": "Thumb/pinky fist pair (A/Y)",
+        "letters": ["A", "Y"]
+      }
+    ],
+    "ISL": [
+      {
+        "id": "isl-val-c-e",
+        "name": "Observed ISL validation pair (C/E)",
+        "letters": ["C", "E"]
+      },
+      {
+        "id": "isl-val-k-p",
+        "name": "Observed ISL validation pair (K/P)",
+        "letters": ["K", "P"]
+      },
+      {
+        "id": "isl-val-g-q",
+        "name": "Observed ISL validation pair (G/Q)",
+        "letters": ["G", "Q"]
+      }
+    ]
+  },
+  "weakLetters": {
+    "ASL": {
+      "staticConfusable": ["T", "M", "N", "S", "C", "I"],
+      "closedFist": ["A", "E", "M", "N", "O", "S", "T"],
+      "experimentalDynamic": ["J", "Z"],
+      "recommendedCalibration": ["T", "M", "N", "S", "C", "I", "R", "O", "E", "A"]
+    }
+  }
+}

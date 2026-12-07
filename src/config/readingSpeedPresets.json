@@ -1,0 +1,44 @@
+{
+  "defaultPreset": "balanced",
+  "presets": {
+    "fast": {
+      "id": "fast",
+      "label": "Fast",
+      "shortHint": "~0.4s hold · may misfire between letters",
+      "description": "Quickest typing (~0.4s hold, 70% frame agreement) — may misfire between letters during hand transitions.",
+      "holdDurationMs": 400,
+      "stabilityFrames": 6,
+      "averagedConfidenceThreshold": 0.64,
+      "topOneAgreementFraction": 0.7,
+      "holdVelocityThreshold": 1.2,
+      "confusableHoldMultiplier": 1.4,
+      "confusableMarginThreshold": 0.15
+    },
+    "balanced": {
+      "id": "balanced",
+      "label": "Balanced",
+      "shortHint": "~0.7s hold · Default",
+      "description": "Everyday pace (~0.7s hold, 75% frame agreement). Balances typing speed and steadiness.",
+      "holdDurationMs": 700,
+      "stabilityFrames": 10,
+      "averagedConfidenceThreshold": 0.68,
+      "topOneAgreementFraction": 0.75,
+      "holdVelocityThreshold": 0.9,
+      "confusableHoldMultiplier": 1.5,
+      "confusableMarginThreshold": 0.18
+    },
+    "careful": {
+      "id": "careful",
+      "label": "Careful",
+      "shortHint": "~1.0s hold · slower, steadier",
+      "description": "Slower, steadier (~1.0s hold, 80% frame agreement). Averages full class probabilities while you hold still before committing.",
+      "holdDurationMs": 1000,
+      "stabilityFrames": 14,
+      "averagedConfidenceThreshold": 0.72,
+      "topOneAgreementFraction": 0.8,
+      "holdVelocityThreshold": 0.7,
+      "confusableHoldMultiplier": 1.5,
+      "confusableMarginThreshold": 0.2
+    }
+  }
+}

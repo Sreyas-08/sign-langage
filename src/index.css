@@ -1,0 +1,513 @@
+@import "tailwindcss";
+
+/* Enable class-based dark mode (`<html class="dark">`) in Tailwind v4 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Self-hosted fonts (zero external font requests) */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/plus-jakarta-sans-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/plus-jakarta-sans-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ==========================================================================
+   SignSpeak Palette Tokens — Single Source of Truth
+   Brand triad:
+     - Deep Navy:  #0B1F3A
+     - Teal:       #0F766E (light) / #2DD4BF (dark)
+     - Warm Ivory: #F7F4EE
+   ========================================================================== */
+:root {
+  color-scheme: light;
+
+  /* Core surfaces (60% neutral Warm Ivory + slightly darker ivory inset) */
+  --ss-bg: #F7F4EE;
+  --ss-surface: #F7F4EE;
+  --ss-surface-raised: #FCFBF8;
+  --ss-surface-subtle: #EDE8DE;
+  --ss-surface-hover: #E5DFD3;
+  --ss-header-bg: rgba(247, 244, 238, 0.96);
+
+  /* Text & borders (30% Deep Navy & derived tints) */
+  --ss-text: #0B1F3A;
+  --ss-text-secondary: #233650;
+  --ss-text-muted: #3C4F67;
+  --ss-border: #C7CDD5;
+  --ss-border-control: #707F93;
+
+  /* Single brand action color (10% Teal) */
+  --ss-accent: #0F766E;
+  --ss-accent-hover: #0B5E58;
+  --ss-accent-pressed: #084A45;
+  --ss-accent-text: #0D645D;
+  --ss-accent-subtle: #E6F2F0;
+  --ss-accent-border: #0F766E;
+  --ss-on-accent: #FFFFFF;
+  --ss-focus: #0F766E;
+  --ss-hold-ring: #0F766E;
+
+  /* Disabled state */
+  --ss-disabled-bg: #E5E0D6;
+  --ss-disabled-text: #4D5E74;
+
+  /* Semantic status colors (strictly separate from brand teal, dual-coded) */
+  --ss-success: #15803D;
+  --ss-success-hover: #166534;
+  --ss-success-text: #14532D;
+  --ss-success-bg: #EAF7EE;
+  --ss-success-border: #15803D;
+  --ss-on-success: #FFFFFF;
+
+  --ss-warning: #B45309;
+  --ss-warning-hover: #92400E;
+  --ss-warning-text: #7C3505;
+  --ss-warning-bg: #FDF3DF;
+  --ss-warning-border: #B45309;
+  --ss-on-warning: #FFFFFF;
+
+  --ss-error: #B91C1C;
+  --ss-error-solid: #B91C1C;
+  --ss-error-solid-hover: #991B1B;
+  --ss-error-text: #991B1B;
+  --ss-error-bg: #FDECEC;
+  --ss-error-border: #B91C1C;
+  --ss-on-error: #FFFFFF;
+
+  /* Camera stage & video scrims (always Deep Navy for crisp video/skeleton legibility) */
+  --ss-camera-bg: #0B1F3A;
+  --ss-camera-scrim: rgba(11, 31, 58, 0.92);
+  --ss-camera-panel: #102849;
+  --ss-camera-panel-hover: #1A3B68;
+  --ss-camera-border: #2B4973;
+  --ss-camera-text: #F7F4EE;
+  --ss-camera-text-muted: #C2D0E0;
+  --ss-camera-accent: #2DD4BF;
+  --ss-camera-accent-hover: #5EEAD4;
+  --ss-camera-accent-pressed: #14B8A6;
+  --ss-camera-on-accent: #0B1F3A;
+  --ss-camera-warning: #FBBF24;
+  --ss-camera-warning-bg: #36270B;
+  --ss-camera-success: #4ADE80;
+  --ss-camera-success-bg: #0B3328;
+  --ss-camera-error: #F87171;
+  --ss-camera-error-bg: #3B1222;
+  --ss-camera-close: #FDBA74;
+  --ss-camera-close-bg: #7C2D12;
+  --ss-camera-close-solid: #9A3412;
+  --ss-close-text: #9A3412;
+  --ss-close-solid: #9A3412;
+
+  /* Subtle elevation (no decorative glows) */
+  --ss-shadow-card: 0 1px 2px rgba(11, 31, 58, 0.06);
+  --ss-shadow-modal: 0 12px 28px rgba(11, 31, 58, 0.18);
+  --ss-backdrop: rgba(11, 31, 58, 0.62);
+}
+
+html.dark {
+  color-scheme: dark;
+
+  --ss-bg: #0B1F3A;
+  --ss-surface: #102849;
+  --ss-surface-raised: #15325A;
+  --ss-surface-subtle: #08182E;
+  --ss-surface-hover: #1A3B68;
+  --ss-header-bg: rgba(11, 31, 58, 0.96);
+
+  --ss-text: #F7F4EE;
+  --ss-text-secondary: #DFE5EE;
+  --ss-text-muted: #B2C1D4;
+  --ss-border: #24416A;
+  --ss-border-control: #6A88B2;
+
+  --ss-accent: #2DD4BF;
+  --ss-accent-hover: #5EEAD4;
+  --ss-accent-pressed: #14B8A6;
+  --ss-accent-text: #2DD4BF;
+  --ss-accent-subtle: #0E3B4A;
+  --ss-accent-border: #2DD4BF;
+  --ss-on-accent: #0B1F3A;
+  --ss-focus: #2DD4BF;
+  --ss-hold-ring: #2DD4BF;
+
+  --ss-disabled-bg: #1B3457;
+  --ss-disabled-text: #9EB0C7;
+
+  --ss-success: #4ADE80;
+  --ss-success-hover: #86EFAC;
+  --ss-success-text: #86EFAC;
+  --ss-success-bg: #0B3328;
+  --ss-success-border: #4ADE80;
+  --ss-on-success: #0B1F3A;
+
+  --ss-warning: #FBBF24;
+  --ss-warning-hover: #FCD34D;
+  --ss-warning-text: #FDE68A;
+  --ss-warning-bg: #36270B;
+  --ss-warning-border: #FBBF24;
+  --ss-on-warning: #0B1F3A;
+
+  --ss-error: #F87171;
+  --ss-error-solid: #B91C1C;
+  --ss-error-solid-hover: #991B1B;
+  --ss-error-text: #FCA5A5;
+  --ss-error-bg: #3B1222;
+  --ss-error-border: #F87171;
+  --ss-on-error: #FFFFFF;
+
+  --ss-camera-bg: #08182E;
+  --ss-camera-scrim: rgba(8, 24, 46, 0.94);
+  --ss-camera-panel: #102849;
+  --ss-camera-panel-hover: #1A3B68;
+  --ss-camera-border: #2D4D7A;
+  --ss-camera-text: #F7F4EE;
+  --ss-camera-text-muted: #C2D0E0;
+  --ss-close-text: #FDBA74;
+  --ss-close-solid: #9A3412;
+
+  --ss-shadow-card: 0 1px 2px rgba(4, 12, 24, 0.28);
+  --ss-shadow-modal: 0 14px 32px rgba(4, 12, 24, 0.52);
+  --ss-backdrop: rgba(4, 12, 24, 0.76);
+}
+
+/* High-Contrast Light (AAA >= 7:1 body & UI text, strong 2px Deep Navy borders) */
+html.high-contrast {
+  color-scheme: light;
+
+  --ss-bg: #FAF8F3;
+  --ss-surface: #FFFFFF;
+  --ss-surface-raised: #FFFFFF;
+  --ss-surface-subtle: #EFEBE1;
+  --ss-surface-hover: #E3DDD0;
+  --ss-header-bg: #FAF8F3;
+
+  --ss-text: #061326;
+  --ss-text-secondary: #0B1F3A;
+  --ss-text-muted: #1E3350;
+  --ss-border: #0B1F3A;
+  --ss-border-control: #0B1F3A;
+
+  --ss-accent: #0A544E;
+  --ss-accent-hover: #073F3B;
+  --ss-accent-pressed: #042B28;
+  --ss-accent-text: #0A544E;
+  --ss-accent-subtle: #DFF2EF;
+  --ss-accent-border: #0A544E;
+  --ss-on-accent: #FFFFFF;
+  --ss-focus: #0A544E;
+  --ss-hold-ring: #0A544E;
+
+  --ss-disabled-bg: #E5E0D6;
+  --ss-disabled-text: #273A54;
+
+  --ss-success: #14532D;
+  --ss-success-hover: #0E3F22;
+  --ss-success-text: #0E3F22;
+  --ss-success-bg: #E6F6EB;
+  --ss-success-border: #14532D;
+  --ss-on-success: #FFFFFF;
+
+  --ss-warning: #8C3D05;
+  --ss-warning-hover: #632802;
+  --ss-warning-text: #632802;
+  --ss-warning-bg: #FFF4D6;
+  --ss-warning-border: #8C3D05;
+  --ss-on-warning: #FFFFFF;
+
+  --ss-error: #991B1B;
+  --ss-error-solid: #991B1B;
+  --ss-error-solid-hover: #7F1D1D;
+  --ss-error-text: #7F1D1D;
+  --ss-error-bg: #FEE2E2;
+  --ss-error-border: #991B1B;
+  --ss-on-error: #FFFFFF;
+
+  --ss-camera-bg: #050F1E;
+  --ss-camera-scrim: #050F1E;
+  --ss-camera-panel: #0B1F3A;
+  --ss-camera-panel-hover: #163765;
+  --ss-camera-border: #F7F4EE;
+  --ss-camera-text: #FFFFFF;
+  --ss-camera-text-muted: #DCE6F4;
+  --ss-camera-accent: #5EEAD4;
+  --ss-camera-accent-hover: #99F6E4;
+  --ss-camera-accent-pressed: #2DD4BF;
+  --ss-camera-on-accent: #050F1E;
+  --ss-camera-warning: #FCD34D;
+  --ss-camera-warning-bg: #2E1F05;
+  --ss-camera-success: #86EFAC;
+  --ss-camera-success-bg: #06281E;
+  --ss-camera-error: #FCA5A5;
+  --ss-camera-error-bg: #360B18;
+  --ss-camera-close: #FED7AA;
+  --ss-camera-close-bg: #6C250E;
+  --ss-camera-close-solid: #7C2D12;
+  --ss-close-text: #7C2D12;
+  --ss-close-solid: #7C2D12;
+
+  --ss-shadow-card: none;
+  --ss-shadow-modal: 0 0 0 2px #0B1F3A;
+}
+
+/* High-Contrast Dark (AAA >= 7:1 body & UI text, crisp Warm Ivory borders) */
+html.high-contrast.dark {
+  color-scheme: dark;
+
+  --ss-bg: #050F1E;
+  --ss-surface: #0B1F3A;
+  --ss-surface-raised: #0F294D;
+  --ss-surface-subtle: #040B17;
+  --ss-surface-hover: #163765;
+  --ss-header-bg: #050F1E;
+
+  --ss-text: #FFFFFF;
+  --ss-text-secondary: #F7F4EE;
+  --ss-text-muted: #DCE6F4;
+  --ss-border: #F7F4EE;
+  --ss-border-control: #F7F4EE;
+
+  --ss-accent: #5EEAD4;
+  --ss-accent-hover: #99F6E4;
+  --ss-accent-pressed: #2DD4BF;
+  --ss-accent-text: #5EEAD4;
+  --ss-accent-subtle: #0B3A42;
+  --ss-accent-border: #5EEAD4;
+  --ss-on-accent: #050F1E;
+  --ss-focus: #5EEAD4;
+  --ss-hold-ring: #5EEAD4;
+
+  --ss-disabled-bg: #132A4A;
+  --ss-disabled-text: #C4D3E6;
+
+  --ss-success: #86EFAC;
+  --ss-success-hover: #BBF7D0;
+  --ss-success-text: #BBF7D0;
+  --ss-success-bg: #06281E;
+  --ss-success-border: #86EFAC;
+  --ss-on-success: #050F1E;
+
+  --ss-warning: #FCD34D;
+  --ss-warning-hover: #FEF08A;
+  --ss-warning-text: #FEF08A;
+  --ss-warning-bg: #2E1F05;
+  --ss-warning-border: #FCD34D;
+  --ss-on-warning: #050F1E;
+
+  --ss-error: #FCA5A5;
+  --ss-error-solid: #991B1B;
+  --ss-error-solid-hover: #7F1D1D;
+  --ss-error-text: #FECACA;
+  --ss-error-bg: #360B18;
+  --ss-error-border: #FCA5A5;
+  --ss-on-error: #FFFFFF;
+
+  --ss-close-text: #FED7AA;
+  --ss-close-solid: #9A3412;
+
+  --ss-shadow-card: none;
+  --ss-shadow-modal: 0 0 0 2px #F7F4EE;
+}
+
+/* Tailwind v4 semantic theme bindings (inline keeps live CSS custom property refs) */
+@theme inline {
+  --color-ss-bg: var(--ss-bg);
+  --color-ss-surface: var(--ss-surface);
+  --color-ss-raised: var(--ss-surface-raised);
+  --color-ss-subtle: var(--ss-surface-subtle);
+  --color-ss-hover: var(--ss-surface-hover);
+  --color-ss-header: var(--ss-header-bg);
+
+  --color-ss-ink: var(--ss-text);
+  --color-ss-ink-secondary: var(--ss-text-secondary);
+  --color-ss-ink-muted: var(--ss-text-muted);
+  --color-ss-border: var(--ss-border);
+  --color-ss-control: var(--ss-border-control);
+
+  --color-ss-accent: var(--ss-accent);
+  --color-ss-accent-hover: var(--ss-accent-hover);
+  --color-ss-accent-pressed: var(--ss-accent-pressed);
+  --color-ss-accent-text: var(--ss-accent-text);
+  --color-ss-accent-subtle: var(--ss-accent-subtle);
+  --color-ss-accent-border: var(--ss-accent-border);
+  --color-ss-on-accent: var(--ss-on-accent);
+  --color-ss-focus: var(--ss-focus);
+  --color-ss-hold-ring: var(--ss-hold-ring);
+
+  --color-ss-disabled-bg: var(--ss-disabled-bg);
+  --color-ss-disabled-text: var(--ss-disabled-text);
+
+  --color-ss-success: var(--ss-success);
+  --color-ss-success-hover: var(--ss-success-hover);
+  --color-ss-success-text: var(--ss-success-text);
+  --color-ss-success-bg: var(--ss-success-bg);
+  --color-ss-success-border: var(--ss-success-border);
+  --color-ss-on-success: var(--ss-on-success);
+
+  --color-ss-warning: var(--ss-warning);
+  --color-ss-warning-hover: var(--ss-warning-hover);
+  --color-ss-warning-text: var(--ss-warning-text);
+  --color-ss-warning-bg: var(--ss-warning-bg);
+  --color-ss-warning-border: var(--ss-warning-border);
+  --color-ss-on-warning: var(--ss-on-warning);
+
+  --color-ss-error: var(--ss-error);
+  --color-ss-error-solid: var(--ss-error-solid);
+  --color-ss-error-solid-hover: var(--ss-error-solid-hover);
+  --color-ss-error-text: var(--ss-error-text);
+  --color-ss-error-bg: var(--ss-error-bg);
+  --color-ss-error-border: var(--ss-error-border);
+  --color-ss-on-error: var(--ss-on-error);
+
+  --color-ss-camera: var(--ss-camera-bg);
+  --color-ss-camera-scrim: var(--ss-camera-scrim);
+  --color-ss-camera-panel: var(--ss-camera-panel);
+  --color-ss-camera-panel-hover: var(--ss-camera-panel-hover);
+  --color-ss-camera-border: var(--ss-camera-border);
+  --color-ss-camera-ink: var(--ss-camera-text);
+  --color-ss-camera-muted: var(--ss-camera-text-muted);
+  --color-ss-camera-accent: var(--ss-camera-accent);
+  --color-ss-camera-accent-hover: var(--ss-camera-accent-hover);
+  --color-ss-camera-accent-pressed: var(--ss-camera-accent-pressed);
+  --color-ss-camera-on-accent: var(--ss-camera-on-accent);
+  --color-ss-camera-warning: var(--ss-camera-warning);
+  --color-ss-camera-warning-bg: var(--ss-camera-warning-bg);
+  --color-ss-camera-success: var(--ss-camera-success);
+  --color-ss-camera-success-bg: var(--ss-camera-success-bg);
+  --color-ss-camera-error: var(--ss-camera-error);
+  --color-ss-camera-error-bg: var(--ss-camera-error-bg);
+  --color-ss-camera-close: var(--ss-camera-close);
+  --color-ss-camera-close-bg: var(--ss-camera-close-bg);
+  --color-ss-camera-close-solid: var(--ss-camera-close-solid);
+  --color-ss-close-text: var(--ss-close-text);
+  --color-ss-close-solid: var(--ss-close-solid);
+}
+
+@layer base {
+  html {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: var(--ss-bg);
+    color: var(--ss-text);
+  }
+
+  body {
+    background-color: var(--ss-bg);
+    color: var(--ss-text);
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  ::selection {
+    background-color: var(--ss-accent);
+    color: var(--ss-on-accent);
+  }
+
+  /* Native form controls inherit brand teal accent */
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"] {
+    accent-color: var(--ss-accent);
+  }
+
+  /* Accessible >= 2px teal focus indicator with offset on every interactive element */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
+  [role="button"]:focus-visible,
+  [role="tab"]:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid var(--ss-focus);
+    outline-offset: 2px;
+  }
+}
+
+/* Soft card elevation helper */
+[data-surface="card"] {
+  box-shadow: var(--ss-shadow-card);
+}
+
+/* High-contrast structural emphasis */
+html.high-contrast [data-surface="card"] {
+  border-width: 2px;
+  border-color: var(--ss-border);
+}
+
+html.high-contrast button[class*="border"],
+html.high-contrast input,
+html.high-contrast select,
+html.high-contrast textarea {
+  border-width: 2px;
+}
+
+html.high-contrast nav button[aria-current="page"] {
+  border-bottom-width: 3px;
+}
+
+html.high-contrast a {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+html.high-contrast a:focus-visible,
+html.high-contrast button:focus-visible,
+html.high-contrast input:focus-visible,
+html.high-contrast select:focus-visible,
+html.high-contrast textarea:focus-visible,
+html.high-contrast summary:focus-visible,
+html.high-contrast [role="button"]:focus-visible,
+html.high-contrast [role="tab"]:focus-visible,
+html.high-contrast [tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 3px solid var(--ss-focus);
+  outline-offset: 2px;
+}
+
+/* Respect user reduced-motion accessibility setting */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Safe-area padding for notched mobile viewports */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "signspeak-model-input-aspect-v1",
+  "note": "Read-only lookup table mapping bundled models (by id, version, and SHA-256 hash) to the frame aspect ratio seen during training, without modifying any bundled model metadata or evaluation.json.",
+  "models": [
+    {
+      "modelId": "isl-dynamic-v1",
+      "version": "1.0.0",
+      "hash": "cd2305745846abcc0ddf605bf190154f40687173bd840381f55c4cf1e6b84bd8",
+      "trainingFrameAspectRatio": 1.7777777777777777,
+      "aspectRatioLabel": "16:9",
+      "strategy": "reproject-to-training-aspect",
+      "provenance": "Trained on INCLUDE-50 (Zenodo 4010759 / danielelvs/include50_mediapipe, 7 signers, 958 clips), whose source videos were 1920x1080 (16:9) extracted without aspect-ratio correction. Live landmarks are converted to isotropic 1:1 and then re-expressed in 16:9 coordinates before normalization so 1:1, 4:3, 16:9, and 9:16 cameras produce identical 126-dim features matching training."
+    },
+    {
+      "modelId": "asl-static-v5",
+      "version": "5.0.0",
+      "hash": "62a3e698294a8d90e66cb153648a890d8b1440cf35d0128f7f9b08293060de1f",
+      "trainingFrameAspectRatio": 1,
+      "aspectRatioLabel": "1:1",
+      "strategy": "isotropic-1-to-1",
+      "provenance": "Trained on isotropic aspect-corrected 164-dim geom-v1 landmarks from Massey (CC0-1.0, 5 signers) and Dan Rasband (CC0-1.0, 1 signer) with exact frame width/height correction during extraction, plus MIT sid220/asl-now-fingerspelling (train-only with 0.65x-1.55x aspect-stretch augmentation). Live frames from 1:1, 4:3, 16:9, and 9:16 cameras are mapped into isotropic 1:1 coordinates so features remain invariant to camera aspect ratio."
+    },
+    {
+      "modelId": "asl-static-v4",
+      "version": "4.0.0",
+      "hash": "487947dafa78ef7827e4f86b0e1f42b7d81b31695b502e8afbc91eac104ed258",
+      "trainingFrameAspectRatio": "mixed-or-unknown",
+      "aspectRatioLabel": "mixed or unknown",
+      "strategy": "user-toggle",
+      "provenance": "Mixed training sources: Massey (400x400, 1:1) and Dan Rasband (200x200, 1:1) were square, while ASLNow! webcam landmarks (sid220/asl-now-fingerspelling, ~63.8% of training samples, frame size not stored) came from uncorrected 4:3 or 16:9 webcams. Controlled by Settings -> Live aspect correction (default On)."
+    },
+    {
+      "modelId": "isl-static-v1",
+      "version": "1.0.0",
+      "hash": null,
+      "trainingFrameAspectRatio": 1,
+      "aspectRatioLabel": "1:1",
+      "strategy": "isotropic-1-to-1",
+      "provenance": "Trained on Mendeley Multimodal ISL (2tj6c7pzfk/3, 4 participants), whose source images were 1280x1280 (1:1). Currently unavailable unless model files and a verified evaluation.json are present."
+    }
+  ]
+}

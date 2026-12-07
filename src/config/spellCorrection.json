@@ -1,0 +1,151 @@
+{
+  "defaultSubstitutionCost": 1.0,
+  "confusableSubstitutionCost": 0.55,
+  "transpositionCost": 0.85,
+  "pairs": [
+    {
+      "letters": ["P", "G"],
+      "note": "Observed P->G confusion in inspected dorukdemirci cross-dataset check (pointing angle gap)."
+    },
+    {
+      "letters": ["P", "K"],
+      "note": "Shared two-finger pointing handshape differing primarily by downward vs upward wrist tilt."
+    },
+    {
+      "letters": ["G", "K"],
+      "note": "Pointing handshape cluster peer with P in side-angled views."
+    },
+    {
+      "letters": ["T", "A"],
+      "note": "Observed T->A confusion in inspected dorukdemirci cross-dataset check and closed-fist thumb tuck."
+    },
+    {
+      "letters": ["R", "U"],
+      "note": "Observed R<->U confusion in Massey validation/test splits and inspected cross-dataset check."
+    },
+    {
+      "letters": ["U", "V"],
+      "note": "Two-finger vertical handshapes differing only by index/middle spread."
+    },
+    {
+      "letters": ["R", "V"],
+      "note": "Two-finger vertical group peers (crossed vs spread index/middle)."
+    },
+    {
+      "letters": ["R", "K"],
+      "note": "Two-finger raised variants with adjacent thumb placement."
+    },
+    {
+      "letters": ["C", "O"],
+      "note": "Observed C<->O curved-aperture confusion in Massey validation and test splits."
+    },
+    {
+      "letters": ["A", "E"],
+      "note": "Closed-fist cluster pair observed in Massey dev cross-validation."
+    },
+    {
+      "letters": ["A", "M"],
+      "note": "Closed-fist cluster pair (thumb beside vs tucked under three fingers)."
+    },
+    {
+      "letters": ["A", "N"],
+      "note": "Closed-fist cluster pair observed in Massey validation/test splits."
+    },
+    {
+      "letters": ["A", "O"],
+      "note": "Closed-fist / compact handshape pair."
+    },
+    {
+      "letters": ["A", "S"],
+      "note": "Closed-fist pair differing mainly by thumb across front vs side."
+    },
+    {
+      "letters": ["E", "M"],
+      "note": "Observed E<->M confusion in Massey validation and test splits."
+    },
+    {
+      "letters": ["E", "N"],
+      "note": "Closed-fist cluster pair observed in Massey validation/test splits."
+    },
+    {
+      "letters": ["E", "O"],
+      "note": "Curled fingers meeting thumb in compact frontal views."
+    },
+    {
+      "letters": ["E", "S"],
+      "note": "Closed-fist cluster pair observed in inspected cross-dataset check (S->E)."
+    },
+    {
+      "letters": ["E", "T"],
+      "note": "Closed-fist cluster pair (curled fingers vs tucked thumb)."
+    },
+    {
+      "letters": ["M", "N"],
+      "note": "Closed-fist cluster pair (three vs two fingers over thumb) observed in Massey dev CV."
+    },
+    {
+      "letters": ["M", "O"],
+      "note": "Closed-fist cluster pair."
+    },
+    {
+      "letters": ["M", "S"],
+      "note": "Closed-fist cluster pair observed in Massey validation/test splits."
+    },
+    {
+      "letters": ["M", "T"],
+      "note": "Closed-fist cluster pair (thumb tucked under fingers)."
+    },
+    {
+      "letters": ["N", "O"],
+      "note": "Closed-fist cluster pair."
+    },
+    {
+      "letters": ["N", "S"],
+      "note": "Observed S<->N confusion in Massey dev CV and test splits."
+    },
+    {
+      "letters": ["N", "T"],
+      "note": "Closed-fist cluster pair (thumb tucked under two vs one finger) observed in Massey dev CV."
+    },
+    {
+      "letters": ["O", "S"],
+      "note": "Compact fist / rounded aperture pair."
+    },
+    {
+      "letters": ["O", "T"],
+      "note": "Closed-fist cluster pair."
+    },
+    {
+      "letters": ["S", "T"],
+      "note": "Closed-fist cluster pair observed in Massey dev CV."
+    },
+    {
+      "letters": ["G", "Q"],
+      "note": "Index+thumb pointing sideways (G) vs downward (Q)."
+    },
+    {
+      "letters": ["P", "Q"],
+      "note": "Observed Q->P confusion in inspected dorukdemirci cross-dataset check."
+    },
+    {
+      "letters": ["I", "J"],
+      "note": "Extended pinky static (I) vs experimental motion heuristic (J)."
+    },
+    {
+      "letters": ["L", "D"],
+      "note": "Raised index finger with extended vs curled thumb."
+    },
+    {
+      "letters": ["F", "E"],
+      "note": "Pinched/curled index and thumb proximity."
+    },
+    {
+      "letters": ["P", "O"],
+      "note": "Adjacent/curved fallback pair preserved from initial spell-correction table."
+    },
+    {
+      "letters": ["A", "Y"],
+      "note": "Reported A->Y live confusion and confirmed on 4-unseen-dev-signer CV under 9:16 portrait aspect stretch."
+    }
+  ]
+}

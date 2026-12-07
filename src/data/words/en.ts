@@ -1,0 +1,97 @@
+/**
+ * Lazy-loaded offline English vocabulary ranked roughly by everyday conversational frequency.
+ * Structured as a standalone module under src/data/words/<lang>.ts so additional languages
+ * (e.g. es.ts, hi.ts, fr.ts) can be added cleanly without bloating the initial bundle.
+ */
+export const EN_WORDS: readonly string[] = [
+  // Greetings, courtesy & core communication
+  'HELLO', 'HI', 'HEY', 'GOODBYE', 'BYE', 'PLEASE', 'THANK', 'THANKS', 'WELCOME', 'SORRY',
+  'EXCUSE', 'YES', 'NO', 'OKAY', 'OK', 'SURE', 'MAYBE', 'HELP', 'WAIT', 'STOP', 'SLOW',
+  'SLOWER', 'AGAIN', 'REPEAT', 'UNDERSTAND', 'KNOW', 'THINK', 'MEAN', 'NAME', 'SIGN',
+  'SPEAK', 'TALK', 'LISTEN', 'READ', 'WRITE', 'TYPE', 'SHOW', 'TELL', 'ASK', 'ANSWER',
+  // Pronouns & common grammar
+  'I', 'YOU', 'HE', 'SHE', 'IT', 'WE', 'THEY', 'ME', 'HIM', 'HER', 'US', 'THEM',
+  'MY', 'YOUR', 'HIS', 'OUR', 'THEIR', 'THIS', 'THAT', 'THESE', 'THOSE', 'HERE', 'THERE',
+  'THE', 'AND', 'FOR', 'WITH', 'NOT', 'BUT', 'FROM', 'ABOUT', 'INTO', 'OVER', 'AFTER',
+  'BEFORE', 'BETWEEN', 'UNDER', 'ABOVE', 'AROUND', 'THROUGH', 'DURING', 'WITHOUT',
+  'WHAT', 'WHERE', 'WHEN', 'WHY', 'WHO', 'WHICH', 'HOW', 'ALL', 'SOME', 'ANY', 'MANY',
+  'MUCH', 'MORE', 'MOST', 'OTHER', 'ANOTHER', 'EACH', 'EVERY', 'BOTH', 'FEW', 'LESS',
+  'VERY', 'REALLY', 'JUST', 'ONLY', 'ALSO', 'TOO', 'WELL', 'NOW', 'THEN', 'SOON', 'LATER',
+  'TODAY', 'TOMORROW', 'YESTERDAY', 'TONIGHT', 'MORNING', 'AFTERNOON', 'EVENING', 'NIGHT',
+  'ALWAYS', 'NEVER', 'SOMETIMES', 'OFTEN', 'USUALLY', 'ALREADY', 'STILL', 'YET', 'AGAIN',
+  // Common verbs
+  'AM', 'IS', 'ARE', 'WAS', 'WERE', 'BE', 'BEEN', 'BEING', 'HAVE', 'HAS', 'HAD', 'DO',
+  'DOES', 'DID', 'WILL', 'WOULD', 'CAN', 'COULD', 'MAY', 'MIGHT', 'MUST', 'SHOULD',
+  'NEED', 'WANT', 'LIKE', 'LOVE', 'HATE', 'PREFER', 'HOPE', 'WISH', 'FEEL', 'SEEM',
+  'GO', 'GOING', 'WENT', 'COME', 'COMING', 'CAME', 'GET', 'GOT', 'GIVE', 'GAVE', 'TAKE',
+  'TOOK', 'MAKE', 'MADE', 'SEE', 'SAW', 'LOOK', 'WATCH', 'FIND', 'FOUND', 'KEEP', 'LET',
+  'PUT', 'SAY', 'SAID', 'CALL', 'TRY', 'USE', 'WORK', 'PLAY', 'RUN', 'WALK', 'SIT',
+  'STAND', 'SLEEP', 'WAKE', 'EAT', 'DRINK', 'COOK', 'BUY', 'PAY', 'COST', 'SELL', 'ORDER',
+  'OPEN', 'CLOSE', 'START', 'BEGIN', 'FINISH', 'END', 'MOVE', 'TURN', 'BRING', 'SEND',
+  'MEET', 'MET', 'LIVE', 'STAY', 'LEAVE', 'LEFT', 'ARRIVE', 'RETURN', 'WAIT', 'HOLD',
+  'CARRY', 'CHECK', 'CHANGE', 'CHOOSE', 'DECIDE', 'FORGET', 'REMEMBER', 'LEARN', 'TEACH',
+  'STUDY', 'DRIVE', 'RIDE', 'FLY', 'TRAVEL', 'VISIT', 'CLEAN', 'WASH', 'FIX', 'BREAK',
+  'HURT', 'PAIN', 'BREATHE', 'COUGH', 'DIZZY', 'REST', 'SAVE', 'SHARE', 'CONNECT',
+  // Everyday needs, food & drink
+  'WATER', 'COFFEE', 'TEA', 'MILK', 'JUICE', 'SODA', 'ICE', 'HOT', 'COLD', 'WARM',
+  'FOOD', 'HUNGRY', 'THIRSTY', 'BREAKFAST', 'LUNCH', 'DINNER', 'SNACK', 'MEAL', 'MENU',
+  'BREAD', 'RICE', 'PASTA', 'SOUP', 'SALAD', 'CHICKEN', 'FISH', 'BEEF', 'PORK', 'EGG',
+  'CHEESE', 'FRUIT', 'APPLE', 'BANANA', 'ORANGE', 'VEGETABLE', 'POTATO', 'TOMATO',
+  'SUGAR', 'SALT', 'PEPPER', 'SPICY', 'SWEET', 'ALLERGY', 'ALLERGIC', 'VEGAN', 'NUTS',
+  'GLUTEN', 'DAIRY', 'CUP', 'GLASS', 'BOTTLE', 'PLATE', 'FORK', 'SPOON', 'KNIFE', 'NAPKIN',
+  'BILL', 'RECEIPT', 'CARD', 'CASH', 'CHANGE', 'TIP', 'PRICE', 'FREE', 'DISCOUNT',
+  // Health, safety & emergency
+  'DOCTOR', 'NURSE', 'HOSPITAL', 'CLINIC', 'PHARMACY', 'MEDICINE', 'PILL', 'PRESCRIPTION',
+  'EMERGENCY', 'AMBULANCE', 'POLICE', 'FIRE', 'DANGER', 'SAFE', 'SICK', 'ILL', 'FEVER',
+  'HEADACHE', 'STOMACH', 'CHEST', 'BACK', 'ARM', 'LEG', 'HAND', 'FOOT', 'HEAD', 'EYE',
+  'EAR', 'NOSE', 'MOUTH', 'THROAT', 'HEART', 'BLOOD', 'INJURY', 'BLEEDING', 'ALLERGY',
+  'ASTHMA', 'DIABETES', 'INSULIN', 'INTERPRETER', 'DEAF', 'HARD', 'HEARING', 'CAPTION',
+  'INSURANCE', 'APPOINTMENT', 'FORM', 'SIGN', 'ID', 'PASSPORT', 'ADDRESS', 'PHONE', 'EMAIL',
+  // Places, transit & directions
+  'HOME', 'HOUSE', 'APARTMENT', 'ROOM', 'BATHROOM', 'RESTROOM', 'TOILET', 'KITCHEN',
+  'BEDROOM', 'OFFICE', 'SCHOOL', 'COLLEGE', 'CLASS', 'LIBRARY', 'STORE', 'SHOP', 'MARKET',
+  'MALL', 'BANK', 'POST', 'HOTEL', 'RESTAURANT', 'CAFE', 'PARK', 'CHURCH', 'GYM',
+  'AIRPORT', 'STATION', 'BUS', 'TRAIN', 'SUBWAY', 'METRO', 'TAXI', 'CAR', 'BIKE', 'FLIGHT',
+  'GATE', 'TICKET', 'SEAT', 'LUGGAGE', 'BAG', 'MAP', 'STREET', 'ROAD', 'CORNER', 'EXIT',
+  'ENTRANCE', 'ELEVATOR', 'STAIRS', 'FLOOR', 'NORTH', 'SOUTH', 'EAST', 'WEST', 'LEFT',
+  'RIGHT', 'STRAIGHT', 'NEAR', 'FAR', 'NEXT', 'ACROSS', 'BEHIND', 'FRONT', 'INSIDE', 'OUTSIDE',
+  // People & family
+  'PERSON', 'PEOPLE', 'FRIEND', 'FAMILY', 'MOTHER', 'MOM', 'FATHER', 'DAD', 'PARENT',
+  'PARENTS', 'BROTHER', 'SISTER', 'SON', 'DAUGHTER', 'CHILD', 'CHILDREN', 'BABY', 'KID',
+  'HUSBAND', 'WIFE', 'PARTNER', 'GRANDMA', 'GRANDPA', 'AUNT', 'UNCLE', 'COUSIN',
+  'TEACHER', 'STUDENT', 'BOSS', 'MANAGER', 'COWORKER', 'DRIVER', 'WAITER', 'CASHIER',
+  'NEIGHBOR', 'GUEST', 'TEAM', 'GROUP', 'EVERYONE', 'SOMEONE', 'ANYONE', 'NOBODY',
+  // Feelings & descriptors
+  'GOOD', 'GREAT', 'FINE', 'NICE', 'HAPPY', 'GLAD', 'EXCITED', 'PROUD', 'CALM', 'READY',
+  'BAD', 'SAD', 'ANGRY', 'UPSET', 'WORRIED', 'SCARED', 'NERVOUS', 'STRESSED', 'TIRED',
+  'EXHAUSTED', 'BORED', 'CONFUSED', 'SURPRISED', 'BUSY', 'LATE', 'EARLY', 'FAST', 'QUICK',
+  'EASY', 'HARD', 'DIFFICULT', 'SIMPLE', 'CLEAR', 'IMPORTANT', 'URGENT', 'POSSIBLE',
+  'BIG', 'LARGE', 'SMALL', 'LITTLE', 'SHORT', 'TALL', 'LONG', 'WIDE', 'HEAVY', 'LIGHT',
+  'NEW', 'OLD', 'YOUNG', 'FRESH', 'CLEAN', 'DIRTY', 'DRY', 'WET', 'FULL', 'EMPTY',
+  'OPEN', 'CLOSED', 'AVAILABLE', 'BROKEN', 'WORKING', 'LOUD', 'QUIET', 'BRIGHT', 'DARK',
+  'BEAUTIFUL', 'PRETTY', 'FUNNY', 'KIND', 'FRIENDLY', 'POLITE', 'WRONG', 'TRUE', 'FALSE',
+  'SAME', 'DIFFERENT', 'SPECIAL', 'FAVORITE', 'NORMAL', 'BETTER', 'BEST', 'WORSE', 'WORST',
+  // Time, numbers, calendar & weather
+  'ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN',
+  'ELEVEN', 'TWELVE', 'THIRTEEN', 'FOURTEEN', 'FIFTEEN', 'TWENTY', 'THIRTY', 'FORTY',
+  'FIFTY', 'HUNDRED', 'THOUSAND', 'FIRST', 'SECOND', 'THIRD', 'LAST', 'HALF', 'QUARTER',
+  'MINUTE', 'MINUTES', 'HOUR', 'HOURS', 'DAY', 'DAYS', 'WEEK', 'WEEKS', 'MONTH', 'YEAR',
+  'TIME', 'CLOCK', 'SCHEDULE', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY',
+  'SATURDAY', 'SUNDAY', 'WEEKEND', 'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
+  'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER',
+  'WEATHER', 'SUN', 'SUNNY', 'RAIN', 'RAINING', 'SNOW', 'WIND', 'CLOUDY', 'STORM',
+  // Everyday objects & tech
+  'PHONE', 'CHARGER', 'BATTERY', 'WIFI', 'INTERNET', 'PASSWORD', 'LAPTOP', 'COMPUTER',
+  'TABLET', 'SCREEN', 'CAMERA', 'PHOTO', 'VIDEO', 'MESSAGE', 'TEXT', 'APP', 'LINK',
+  'KEY', 'KEYS', 'WALLET', 'PURSE', 'GLASSES', 'WATCH', 'COAT', 'JACKET', 'SHIRT', 'PANTS',
+  'SHOES', 'HAT', 'UMBRELLA', 'BOOK', 'PEN', 'PAPER', 'NOTE', 'BOX', 'CHAIR', 'TABLE',
+  'DOOR', 'WINDOW', 'LIGHT', 'BED', 'BLANKET', 'PILLOW', 'TOWEL', 'SOAP', 'MEDICINE',
+  // Colors
+  'RED', 'BLUE', 'GREEN', 'YELLOW', 'BLACK', 'WHITE', 'GRAY', 'BROWN', 'ORANGE', 'PURPLE', 'PINK',
+  // Work & everyday actions
+  'MEETING', 'PROJECT', 'REPORT', 'EMAIL', 'CALL', 'QUESTION', 'PROBLEM', 'IDEA', 'PLAN',
+  'DECISION', 'RESULT', 'NUMBER', 'ACCOUNT', 'ORDER', 'DELIVERY', 'PACKAGE', 'SERVICE',
+  'SUPPORT', 'TICKET', 'RESERVATION', 'CONFIRM', 'CANCEL', 'RESCHEDULE', 'WAITLIST',
+  'CONGRATULATIONS', 'APPRECIATE', 'ABSOLUTELY', 'DEFINITELY', 'PROBABLY', 'ACTUALLY',
+  'PERFECT', 'AWESOME', 'WONDERFUL', 'AMAZING', 'TERRIBLE', 'EXACTLY', 'NO', 'PROBLEM',
+];

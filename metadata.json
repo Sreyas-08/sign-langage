@@ -1,0 +1,10 @@
+{
+  "name": "SignSpeak",
+  "description": "Experimental ASL fingerspelling recognizer with a small experimental ISL word set, not a substitute for an interpreter. Runs on-device; video never leaves your device.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
