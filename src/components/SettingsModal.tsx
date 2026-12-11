@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
   CheckCircle2,
   Contrast,
+  Database,
+  Download,
   Moon,
   ShieldCheck,
   Sun,
+  Trash2,
   Volume2,
   X,
 } from 'lucide-react';
@@ -34,6 +37,15 @@ import {
   SignLanguageCode,
   TrainedModelSummary,
 } from '../ml/types';
+import {
+  DeviceDataCategoryId,
+  DeviceDataInventory,
+  deleteAllLocalDeviceData,
+  deleteDeviceDataCategory,
+  exportDeviceDataCategory,
+  formatByteSize,
+  getDeviceDataInventory,
+} from '../utils/localDataStore';
 import { VoiceOption } from '../utils/speech';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -41,6 +53,7 @@ interface SettingsModalProps {
   settings: AppSettings;
   voices: VoiceOption[];
   speechSupported: boolean;
+  speechUnlocked?: boolean;
   bundledModelMeta: BundledModelMetadata | null;
   bundledModelEval: VerifiedModelEvaluation;
   aslBundledModelMeta?: BundledModelMetadata | null;
@@ -52,9 +65,13 @@ interface SettingsModalProps {
   personalCalibrationMeta?: PersonalCalibrationMetadata | null;
   personalCalibrationCompatibility?: CalibrationCompatibilityCheck;
   islStaticModelAvailable?: boolean;
+  islDynamicModelAvailable?: boolean;
   onUpdate: (next: AppSettings) => void;
   onTestVoice: () => void;
+  onEnableVoice?: () => void;
   onOpenCredits: () => void;
+  onOpenPrivacy?: () => void;
+  onLocalDataChanged?: (category: DeviceDataCategoryId | 'all') => void;
   onClose: () => void;
 }
 
@@ -71,6 +88,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
   voices,
   speechSupported,
+  speechUnlocked = true,
   bundledModelMeta,
   bundledModelEval,
   aslBundledModelMeta,
@@ -82,11 +100,77 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   personalCalibrationMeta = null,
   personalCalibrationCompatibility,
   islStaticModelAvailable = false,
+  islDynamicModelAvailable = true,
   onUpdate,
   onTestVoice,
+  onEnableVoice,
   onOpenCredits,
+  onOpenPrivacy,
+  onLocalDataChanged,
   onClose,
 }) => {
+  const [dataInventory, setDataInventory] = useState<DeviceDataInventory | null>(null);
+  const [dataActionNotice, setDataActionNotice] = useState<string | null>(null);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
+  const [confirmDeleteCategory, setConfirmDeleteCategory] = useState<DeviceDataCategoryId | null>(
+    null,
+  );
+  const [busyDataAction, setBusyDataAction] = useState(false);
+
+  const refreshDataInventory = useCallback(async () => {
+    const inv = await getDeviceDataInventory();
+    setDataInventory(inv);
+  }, []);
+
+  useEffect(() => {
+    void refreshDataInventory();
+  }, [refreshDataInventory]);
+
+  const handleExportCategory = async (categoryId: DeviceDataCategoryId) => {
+    try {
+      const { filename, json } = await exportDeviceDataCategory(categoryId);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setDataActionNotice(`Exported ${filename}.`);
+    } catch {
+      setDataActionNotice('Could not export this data category.');
+    }
+  };
+
+  const handleDeleteCategory = async (categoryId: DeviceDataCategoryId) => {
+    setBusyDataAction(true);
+    try {
+      await deleteDeviceDataCategory(categoryId);
+      setConfirmDeleteCategory(null);
+      setDataActionNotice('Deleted selected local data from this device.');
+      onLocalDataChanged?.(categoryId);
+      await refreshDataInventory();
+    } finally {
+      setBusyDataAction(false);
+    }
+  };
+
+  const handleDeleteEverything = async () => {
+    setBusyDataAction(true);
+    try {
+      await deleteAllLocalDeviceData();
+      setConfirmDeleteAll(false);
+      setConfirmDeleteCategory(null);
+      setDataActionNotice('All local SignSpeak data on this device has been deleted.');
+      onLocalDataChanged?.('all');
+      await refreshDataInventory();
+    } finally {
+      setBusyDataAction(false);
+    }
+  };
+
   const aslPackBadge = formatModelStatusBadge({
     evaluation: aslBundledModelEval ?? bundledModelEval,
     metadata: aslBundledModelMeta ?? bundledModelMeta,
@@ -164,7 +248,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="mt-1 text-xs text-ss-ink-muted">
                       {code === 'ASL'
                         ? aslPackBadge.packSubtitle
-                        : 'Experimental · 50 ISL words (INCLUDE-50); fingerspelling off by default'}
+                        : islDynamicModelAvailable
+                          ? 'Experimental · 50 ISL words (INCLUDE-50); fingerspelling off by default'
+                          : 'ISL: vocabulary and review only (recognition unavailable)'}
                     </div>
                   </button>
                 );
@@ -382,6 +468,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </select>
                   </div>
                 </div>
+
+                {voices.length === 0 && (
+                  <div
+                    role="status"
+                    data-testid="settings-no-voices-notice"
+                    className="rounded-xl border border-ss-warning-border bg-ss-warning-bg px-3 py-2 text-xs text-ss-warning-text"
+                  >
+                    No speech voices are currently available in this browser. Visual captions still
+                    work; if your OS provides voices, tap Enable voice or reload after installing a
+                    system voice.
+                  </div>
+                )}
+
+                {!speechUnlocked && onEnableVoice && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ss-accent-border bg-ss-accent-subtle px-3 py-2 text-xs text-ss-ink">
+                    <span>
+                      Mobile browsers (such as iOS Safari) require a tap before automatic speech can
+                      play.
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="settings-enable-voice-btn"
+                      onClick={onEnableVoice}
+                      className="min-h-[36px] px-3 rounded-lg bg-ss-accent text-ss-on-accent font-semibold hover:bg-ss-accent-hover whitespace-nowrap"
+                    >
+                      Enable voice
+                    </button>
+                  </div>
+                )}
 
                 {settings.language === 'ISL' &&
                   settings.speech.lang !== 'en-IN' &&
@@ -1466,27 +1581,187 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </section>
 
-          {/* 6. Offline PWA Install, Credits & Privacy */}
+          {/* 6. Your data on this device */}
+          <section
+            data-testid="settings-device-data-section"
+            className="space-y-3 pt-4 border-t border-ss-border"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-ss-ink-muted flex items-center gap-1.5">
+                <Database className="w-3.5 h-3.5 text-ss-accent-text" aria-hidden="true" />
+                <span>Your data on this device</span>
+              </h3>
+              <span className="text-xs font-mono text-ss-ink-muted">
+                Total: {formatByteSize(dataInventory?.totalApproxBytes ?? 0)}
+              </span>
+            </div>
+            <p className="text-xs text-ss-ink-muted leading-relaxed">
+              SignSpeak stores settings, optional landmark samples, personal models, and Self-Test
+              / A/B results only inside your browser. No video or photos are ever saved or sent.
+            </p>
+
+            {dataActionNotice && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-lg border border-ss-accent-border bg-ss-accent-subtle px-3 py-2 text-xs text-ss-ink"
+              >
+                {dataActionNotice}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              {(dataInventory?.categories ?? []).map((cat) => (
+                <div
+                  key={cat.id}
+                  data-testid={`device-data-row-${cat.id}`}
+                  className="rounded-xl border border-ss-border bg-ss-subtle px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold text-ss-ink">{cat.title}</span>
+                      <span className="text-[11px] font-mono text-ss-ink-muted">
+                        {formatByteSize(cat.approxBytes)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-ss-ink-muted">{cat.itemSummary}</p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={!cat.canExport || busyDataAction}
+                      onClick={() => void handleExportCategory(cat.id)}
+                      className="min-h-[36px] px-2.5 rounded-lg border border-ss-control bg-ss-surface hover:bg-ss-hover disabled:opacity-40 text-xs font-semibold text-ss-ink inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Export</span>
+                    </button>
+                    {confirmDeleteCategory === cat.id ? (
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busyDataAction}
+                          onClick={() => void handleDeleteCategory(cat.id)}
+                          className="min-h-[36px] px-2.5 rounded-lg bg-ss-error-solid text-ss-on-error text-xs font-bold hover:opacity-90"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyDataAction}
+                          onClick={() => setConfirmDeleteCategory(null)}
+                          className="min-h-[36px] px-2 rounded-lg border border-ss-control bg-ss-surface text-xs text-ss-ink"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!cat.hasData || busyDataAction}
+                        onClick={() => {
+                          setConfirmDeleteAll(false);
+                          setConfirmDeleteCategory(cat.id);
+                        }}
+                        className="min-h-[36px] px-2.5 rounded-lg border border-ss-error-border bg-ss-error-bg hover:opacity-90 disabled:opacity-40 text-xs font-semibold text-ss-error-text inline-flex items-center gap-1 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Delete</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {!confirmDeleteAll ? (
+              <button
+                type="button"
+                data-testid="settings-delete-everything-btn"
+                disabled={busyDataAction}
+                onClick={() => {
+                  setConfirmDeleteCategory(null);
+                  setConfirmDeleteAll(true);
+                }}
+                className="w-full min-h-[44px] px-4 rounded-xl border border-ss-error-border bg-ss-error-bg hover:opacity-90 text-xs font-bold text-ss-error-text inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                <span>Delete everything on this device</span>
+              </button>
+            ) : (
+              <div
+                data-testid="settings-delete-everything-confirm"
+                className="rounded-xl border border-ss-error-border bg-ss-error-bg p-3.5 space-y-2.5"
+              >
+                <p className="text-xs font-semibold text-ss-error-text leading-relaxed">
+                  Delete all saved settings, Teach samples, personal calibration, trained models,
+                  Self-Test/A/B runs, and local signer ID from this browser? Bundled read-only
+                  models will not be affected. This cannot be undone.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="settings-confirm-delete-everything-btn"
+                    disabled={busyDataAction}
+                    onClick={() => void handleDeleteEverything()}
+                    className="min-h-[44px] px-4 rounded-xl bg-ss-error-solid text-ss-on-error text-xs font-bold hover:opacity-90"
+                  >
+                    Yes, delete everything
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyDataAction}
+                    onClick={() => setConfirmDeleteAll(false)}
+                    className="min-h-[44px] px-4 rounded-xl border border-ss-control bg-ss-surface text-xs font-semibold text-ss-ink hover:bg-ss-hover"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* 7. Offline PWA Install, Credits & Privacy */}
           <section className="space-y-3 pt-4 border-t border-ss-border">
             <PWAInstallButton variant="full" />
 
-            <button
-              type="button"
-              data-testid="settings-open-credits-btn"
-              onClick={() => {
-                onClose();
-                onOpenCredits();
-              }}
-              className="w-full min-h-[44px] px-4 rounded-xl border border-ss-control bg-ss-surface hover:bg-ss-hover text-sm font-semibold text-ss-ink inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <BookOpen className="w-4 h-4 text-ss-accent-text" aria-hidden="true" />
-              <span>Credits &amp; Data Sources (Datasets &amp; CC-BY Licenses)</span>
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                data-testid="settings-open-credits-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenCredits();
+                }}
+                className="w-full min-h-[44px] px-4 rounded-xl border border-ss-control bg-ss-surface hover:bg-ss-hover text-xs font-semibold text-ss-ink inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <BookOpen className="w-4 h-4 text-ss-accent-text shrink-0" aria-hidden="true" />
+                <span>Credits &amp; Data Sources</span>
+              </button>
+
+              {onOpenPrivacy && (
+                <button
+                  type="button"
+                  data-testid="settings-open-privacy-btn"
+                  onClick={() => {
+                    onClose();
+                    onOpenPrivacy();
+                  }}
+                  className="w-full min-h-[44px] px-4 rounded-xl border border-ss-control bg-ss-surface hover:bg-ss-hover text-xs font-semibold text-ss-ink inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <ShieldCheck className="w-4 h-4 text-ss-accent-text shrink-0" aria-hidden="true" />
+                  <span>Privacy &amp; On-Device Details</span>
+                </button>
+              )}
+            </div>
 
             <div className="rounded-xl bg-ss-subtle border border-ss-border p-4 flex items-start gap-3">
               <ShieldCheck className="w-5 h-5 text-ss-accent-text shrink-0 mt-0.5" aria-hidden="true" />
               <div className="text-xs leading-relaxed text-ss-ink-muted">
-                <strong className="text-ss-ink">Privacy Notice:</strong> All hand tracking, sign classification, speech synthesis, and custom model training run 100% locally in your browser. No video frames, camera images, or transcripts are ever uploaded or stored on external servers.
+                <strong className="text-ss-ink">Privacy Notice:</strong> All hand tracking, sign
+                classification, speech synthesis, and custom model training run 100% locally in your
+                browser. No video frames, camera images, or transcripts are ever uploaded or stored
+                on external servers.
               </div>
             </div>
           </section>

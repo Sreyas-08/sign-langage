@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Download, Share, X } from 'lucide-react';
+import { CheckCircle2, Download, Share, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { APPROX_OFFLINE_DOWNLOAD_LABEL, usePwaStatus } from '../utils/pwaStatus';
 
 interface PWAInstallButtonProps {
   variant?: 'compact' | 'full';
@@ -8,31 +9,52 @@ interface PWAInstallButtonProps {
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'compact' }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const { offlineReady, installingOffline } = usePwaStatus();
   const [showGuide, setShowGuide] = useState(false);
 
-  if (isInstalled) {
+  if (isInstalled && variant !== 'full') {
     return null;
+  }
+
+  if (isInstalled && variant === 'full') {
+    return (
+      <div className="rounded-xl border border-ss-success-border bg-ss-success-bg px-3.5 py-2.5 text-xs font-semibold text-ss-success-text flex items-center gap-2">
+        <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <span>Installed on this device ({APPROX_OFFLINE_DOWNLOAD_LABEL} cached for offline use).</span>
+      </div>
+    );
   }
 
   if (isInstallable) {
     return (
-      <button
-        type="button"
-        onClick={install}
-        className={`inline-flex items-center justify-center gap-2 rounded-xl bg-ss-accent hover:bg-ss-accent-hover active:bg-ss-accent-pressed font-semibold text-ss-on-accent transition-colors min-h-[44px] whitespace-nowrap shrink-0 ${
-          variant === 'full' ? 'w-full px-4 py-2.5 text-sm' : 'px-3.5 py-2 text-xs'
-        }`}
-      >
-        <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-        Install SignSpeak
-      </button>
+      <div className={variant === 'full' ? 'space-y-1.5' : undefined}>
+        <button
+          type="button"
+          onClick={install}
+          className={`inline-flex items-center justify-center gap-2 rounded-xl bg-ss-accent hover:bg-ss-accent-hover active:bg-ss-accent-pressed font-semibold text-ss-on-accent transition-colors min-h-[44px] whitespace-nowrap shrink-0 ${
+            variant === 'full' ? 'w-full px-4 py-2.5 text-sm' : 'px-3.5 py-2 text-xs'
+          }`}
+        >
+          <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+          Install SignSpeak ({APPROX_OFFLINE_DOWNLOAD_LABEL})
+        </button>
+        {variant === 'full' && (
+          <p className="text-[11px] text-ss-ink-muted">
+            {installingOffline
+              ? `Downloading offline files (${APPROX_OFFLINE_DOWNLOAD_LABEL})…`
+              : offlineReady
+                ? `Ready to work offline (${APPROX_OFFLINE_DOWNLOAD_LABEL} cached on this device).`
+                : `Offline install caches ${APPROX_OFFLINE_DOWNLOAD_LABEL} (app shell, hand tracker, and bundled models) on this device.`}
+          </p>
+        )}
+      </div>
     );
   }
 
   // Always offer guided install button on iOS or inside full Settings view
   if (isIOS || variant === 'full') {
     return (
-      <>
+      <div className={variant === 'full' ? 'space-y-1.5' : undefined}>
         <button
           type="button"
           onClick={() => setShowGuide(true)}
@@ -41,8 +63,19 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'c
           }`}
         >
           <Download className="w-4 h-4 shrink-0 text-ss-accent-text" aria-hidden="true" />
-          {isIOS ? 'Install on iOS' : 'Install Offline App'}
+          {isIOS
+            ? `Install on iOS (${APPROX_OFFLINE_DOWNLOAD_LABEL})`
+            : `Install Offline App (${APPROX_OFFLINE_DOWNLOAD_LABEL})`}
         </button>
+        {variant === 'full' && (
+          <p className="text-[11px] text-ss-ink-muted">
+            {installingOffline
+              ? `Downloading offline files (${APPROX_OFFLINE_DOWNLOAD_LABEL})…`
+              : offlineReady
+                ? `Ready to work offline (${APPROX_OFFLINE_DOWNLOAD_LABEL} cached on this device).`
+                : `Downloads ${APPROX_OFFLINE_DOWNLOAD_LABEL} once (hand tracker, fonts, and bundled models) so SignSpeak works without internet.`}
+          </p>
+        )}
 
         {showGuide && (
           <div
@@ -71,10 +104,18 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'c
                   <X className="w-5 h-5" />
                 </button>
               </div>
+              <p className="mt-2 text-xs text-ss-ink-muted">
+                Approximate offline download size: <strong>{APPROX_OFFLINE_DOWNLOAD_LABEL}</strong>{' '}
+                (includes on-device MediaPipe hand tracker and bundled models).
+              </p>
               {isIOS ? (
                 <ol className="mt-4 space-y-2.5 text-sm text-ss-ink-secondary list-decimal pl-5">
                   <li>
-                    Tap the <span className="inline-flex items-center gap-1 font-semibold text-ss-ink"><Share className="w-3.5 h-3.5" /> Share</span> button in Safari.
+                    Tap the{' '}
+                    <span className="inline-flex items-center gap-1 font-semibold text-ss-ink">
+                      <Share className="w-3.5 h-3.5" /> Share
+                    </span>{' '}
+                    button in Safari.
                   </li>
                   <li>
                     Scroll down and select <strong className="text-ss-ink">Add to Home Screen</strong>.
@@ -85,7 +126,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'c
                 </ol>
               ) : (
                 <p className="mt-4 text-sm leading-relaxed text-ss-ink-secondary">
-                  Open your browser menu and choose <strong className="text-ss-ink">Install app</strong> or <strong className="text-ss-ink">Add to Home screen</strong>. Once cached, SignSpeak works completely offline on-device.
+                  Open your browser menu and choose <strong className="text-ss-ink">Install app</strong>{' '}
+                  or <strong className="text-ss-ink">Add to Home screen</strong>. Once cached,
+                  SignSpeak works completely offline on-device.
                 </p>
               )}
               <button
@@ -98,7 +141,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'c
             </div>
           </div>
         )}
-      </>
+      </div>
     );
   }
 

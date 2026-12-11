@@ -1005,10 +1005,13 @@ export interface WindowFrame {
  */
 export class SlidingWindowBuffer {
   private readonly capacity: number;
+  private readonly maxTimedFrames: number;
   private frames: WindowFrame[] = [];
+  private timedFrames: WindowFrame[] = [];
 
   constructor(capacity = DEFAULT_WINDOW_SIZE) {
     this.capacity = Math.max(4, capacity);
+    this.maxTimedFrames = Math.max(this.capacity * 3, 90);
   }
 
   getCapacity(): number {
@@ -1025,6 +1028,7 @@ export class SlidingWindowBuffer {
 
   clear(): void {
     this.frames = [];
+    this.timedFrames = [];
   }
 
   push(frame: WindowFrame): void {
@@ -1032,10 +1036,28 @@ export class SlidingWindowBuffer {
     if (this.frames.length > this.capacity) {
       this.frames.shift();
     }
+    this.timedFrames.push(frame);
+    if (this.timedFrames.length > this.maxTimedFrames) {
+      this.timedFrames.shift();
+    }
   }
 
   getFrames(): ReadonlyArray<WindowFrame> {
     return this.frames;
+  }
+
+  /**
+   * Returns true when enough wall-clock duration and frames exist to build a
+   * time-normalized dynamic sequence window across 15, 24, and 30 fps cameras.
+   */
+  hasEnoughDuration(minDurationMs = 600, minFrames = 8): boolean {
+    if (this.timedFrames.length < minFrames) return false;
+    const firstTs = this.timedFrames[0].timestamp;
+    const lastTs = this.timedFrames[this.timedFrames.length - 1].timestamp;
+    if (!Number.isFinite(firstTs) || !Number.isFinite(lastTs)) {
+      return this.frames.length >= Math.max(minFrames, 18);
+    }
+    return lastTs - firstTs >= minDurationMs;
   }
 
   /**
@@ -1054,6 +1076,61 @@ export class SlidingWindowBuffer {
     }
     for (const f of this.frames) {
       out.push([...f.features]);
+    }
+    return out;
+  }
+
+  /**
+   * Builds a time-normalized `[targetLength][126]` sequence over the most recent
+   * `targetDurationMs` (default 1000 ms) using linear interpolation between frame timestamps.
+   * Produces consistent 30-frame windows regardless of whether the camera runs at 30, 24, or 15 fps.
+   */
+  toTimeNormalizedFeatureMatrix(
+    targetDurationMs = 1000,
+    targetLength = this.capacity,
+  ): number[][] {
+    const count = Math.max(2, targetLength);
+    if (this.timedFrames.length === 0) {
+      return Array.from({ length: count }, () => new Array<number>(TWO_HAND_DIM).fill(0));
+    }
+    if (this.timedFrames.length === 1) {
+      return Array.from({ length: count }, () => [...this.timedFrames[0].features]);
+    }
+
+    const endTs = this.timedFrames[this.timedFrames.length - 1].timestamp;
+    const earliestTs = this.timedFrames[0].timestamp;
+    if (!Number.isFinite(endTs) || !Number.isFinite(earliestTs) || endTs <= earliestTs) {
+      return this.toFeatureMatrix();
+    }
+
+    const windowStartTs = Math.max(earliestTs, endTs - Math.max(100, targetDurationMs));
+    const span = Math.max(1, endTs - windowStartTs);
+    const dim = this.timedFrames[0].features.length || TWO_HAND_DIM;
+
+    const out: number[][] = [];
+    let cursor = 0;
+    for (let i = 0; i < count; i++) {
+      const sampleTs = windowStartTs + (span * i) / (count - 1);
+      while (
+        cursor + 1 < this.timedFrames.length - 1 &&
+        this.timedFrames[cursor + 1].timestamp < sampleTs
+      ) {
+        cursor += 1;
+      }
+      const a = this.timedFrames[cursor];
+      const b = this.timedFrames[Math.min(cursor + 1, this.timedFrames.length - 1)];
+      if (sampleTs <= a.timestamp || b.timestamp <= a.timestamp) {
+        out.push([...a.features]);
+      } else if (sampleTs >= b.timestamp) {
+        out.push([...b.features]);
+      } else {
+        const alpha = (sampleTs - a.timestamp) / (b.timestamp - a.timestamp);
+        const interp = new Array<number>(dim);
+        for (let d = 0; d < dim; d++) {
+          interp[d] = a.features[d] + (b.features[d] - a.features[d]) * alpha;
+        }
+        out.push(interp);
+      }
     }
     return out;
   }

@@ -8,6 +8,22 @@ export const SELF_HOSTED_MODEL_URL = '/mediapipe/hand_landmarker.task';
 export type TrackerStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 /**
+ * Guarantees strictly increasing, finite millisecond timestamps for MediaPipe VIDEO mode
+ * even across camera restarts, front/back switches, or background tab resumes.
+ */
+export function computeNextMonotonicTimestamp(
+  rawTimestampMs: number,
+  lastTimestampMs: number,
+): number {
+  const safeRaw = Number.isFinite(rawTimestampMs) && rawTimestampMs >= 0 ? rawTimestampMs : 0;
+  const rounded = Math.round(safeRaw);
+  if (lastTimestampMs < 0) {
+    return rounded;
+  }
+  return rounded > lastTimestampMs ? rounded : lastTimestampMs + 1;
+}
+
+/**
  * Browser-only MediaPipe HandLandmarker wrapper running via self-hosted WebAssembly/WebGL.
  * Detects up to 2 hands and extracts 21 3D landmarks per hand per video frame.
  */
@@ -17,6 +33,16 @@ export class BrowserHandTracker {
   private status: TrackerStatus = 'idle';
   private errorMessage: string | null = null;
   private lastVideoTime = -1;
+  private lastTimestampMs = -1;
+
+  /**
+   * Call whenever the underlying MediaStream changes (camera restart, front/back switch,
+   * or resume from background). Resets `lastVideoTime` so the new stream's first frame
+   * is never skipped while preserving monotonically increasing `lastTimestampMs` for MediaPipe.
+   */
+  resetTiming(): void {
+    this.lastVideoTime = -1;
+  }
 
   getStatus(): TrackerStatus {
     return this.status;
@@ -91,7 +117,10 @@ export class BrowserHandTracker {
     }
     this.lastVideoTime = video.currentTime;
 
-    const result = this.landmarker.detectForVideo(video, timestampMs);
+    const monotonicTs = computeNextMonotonicTimestamp(timestampMs, this.lastTimestampMs);
+    this.lastTimestampMs = monotonicTs;
+
+    const result = this.landmarker.detectForVideo(video, monotonicTs);
     if (!result.landmarks || result.landmarks.length === 0) {
       return [];
     }
@@ -123,6 +152,8 @@ export class BrowserHandTracker {
     this.landmarker?.close();
     this.landmarker = null;
     this.initPromise = null;
+    this.lastVideoTime = -1;
+    this.lastTimestampMs = -1;
     this.status = 'idle';
   }
 }

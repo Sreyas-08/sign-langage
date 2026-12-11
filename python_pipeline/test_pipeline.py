@@ -162,13 +162,13 @@ class TestSignSpeakPipelineUtils(unittest.TestCase):
         self.assertIsNone(err2)
 
     def test_bundled_model_sha256_matches_metadata_content_hash(self) -> None:
-        model_dir = Path(__file__).resolve().parent.parent / "public" / "models" / "asl-static-v4"
+        model_dir = Path(__file__).resolve().parent.parent / "public" / "models" / "asl-static-v5"
         meta = json.loads((model_dir / "metadata.json").read_text(encoding="utf-8"))
         eval_manifest = json.loads((model_dir / "evaluation.json").read_text(encoding="utf-8"))
         computed = compute_tfjs_model_content_hash(model_dir)
         self.assertEqual(computed, meta["contentHash"])
         self.assertEqual(computed, eval_manifest["modelContentHash"])
-        self.assertEqual(meta["version"], "4.0.0")
+        self.assertEqual(meta["version"], "5.0.0")
         self.assertEqual(meta["featureSetVersion"], "geom-v1")
         self.assertEqual(meta["inputDim"], 164)
         self.assertEqual(meta["trainedOn"], "real-dataset")
@@ -184,6 +184,11 @@ class TestSignSpeakPipelineUtils(unittest.TestCase):
         self.assertNotIn("J", eval_manifest["labels"])
         self.assertNotIn("Z", eval_manifest["labels"])
         self.assertNotIn("validationAccuracy", meta)
+
+        # Retired asl-static-v4 must never ship active weights or model.json
+        retired_v4 = Path(__file__).resolve().parent.parent / "public" / "models" / "asl-static-v4"
+        self.assertFalse((retired_v4 / "model.json").exists())
+        self.assertFalse((retired_v4 / "weights.bin").exists())
 
     def test_detection_rate_warnings_and_manifest_builder(self) -> None:
         det = {
@@ -225,8 +230,28 @@ class TestSignSpeakPipelineUtils(unittest.TestCase):
         self.assertFalse(cfg["augmentation"]["horizontal_mirror"])
         self.assertEqual(cfg["augmentation"]["isl_mirror_allowed_labels"], [])
 
-        # Verify real bundled ISL static model (Mendeley, 25 letters excl. J, heldOutBySigner=False)
+        # Verify active bundled ISL dynamic word model (INCLUDE-50, 50 words, heldOutBySigner=False)
+        isl_dyn_dir = Path(__file__).resolve().parent.parent / "public" / "models" / "isl-dynamic-v2"
+        isl_dyn_meta = json.loads((isl_dyn_dir / "metadata.json").read_text(encoding="utf-8"))
+        isl_dyn_eval = json.loads((isl_dyn_dir / "evaluation.json").read_text(encoding="utf-8"))
+        isl_dyn_hash = compute_tfjs_model_content_hash(isl_dyn_dir)
+        self.assertEqual(isl_dyn_hash, isl_dyn_meta["contentHash"])
+        self.assertEqual(isl_dyn_hash, isl_dyn_eval["modelContentHash"])
+        self.assertEqual(isl_dyn_meta["version"], "2.0.0")
+        self.assertEqual(len(isl_dyn_meta["labels"]), 50)
+        self.assertFalse(isl_dyn_eval["heldOutBySigner"])
+        self.assertEqual(isl_dyn_meta["mode"], "dynamic")
+        self.assertEqual(isl_dyn_meta["sequenceLength"], 30)
+
+        # Retired isl-dynamic-v1 must remain historical record only (no active model.json or weights.bin)
+        retired_v1 = Path(__file__).resolve().parent.parent / "public" / "models" / "isl-dynamic-v1"
+        self.assertFalse((retired_v1 / "model.json").exists())
+        self.assertFalse((retired_v1 / "weights.bin").exists())
+
+    def test_isl_static_v1_metadata_when_present(self) -> None:
         isl_static_dir = Path(__file__).resolve().parent.parent / "public" / "models" / "isl-static-v1"
+        if not (isl_static_dir / "model.json").exists():
+            self.skipTest("isl-static-v1 model files are absent (optional ISL fingerspelling disabled by default)")
         isl_static_meta = json.loads((isl_static_dir / "metadata.json").read_text(encoding="utf-8"))
         isl_static_eval = json.loads((isl_static_dir / "evaluation.json").read_text(encoding="utf-8"))
         isl_static_hash = compute_tfjs_model_content_hash(isl_static_dir)
@@ -236,18 +261,6 @@ class TestSignSpeakPipelineUtils(unittest.TestCase):
         self.assertNotIn("J", isl_static_meta["labels"])
         self.assertFalse(isl_static_eval["heldOutBySigner"])
         self.assertEqual(isl_static_eval["dataLimitationLabel"], "very-limited")
-
-        # Verify real bundled ISL dynamic word model (INCLUDE-50, 50 words, heldOutBySigner=False)
-        isl_dyn_dir = Path(__file__).resolve().parent.parent / "public" / "models" / "isl-dynamic-v1"
-        isl_dyn_meta = json.loads((isl_dyn_dir / "metadata.json").read_text(encoding="utf-8"))
-        isl_dyn_eval = json.loads((isl_dyn_dir / "evaluation.json").read_text(encoding="utf-8"))
-        isl_dyn_hash = compute_tfjs_model_content_hash(isl_dyn_dir)
-        self.assertEqual(isl_dyn_hash, isl_dyn_meta["contentHash"])
-        self.assertEqual(isl_dyn_hash, isl_dyn_eval["modelContentHash"])
-        self.assertEqual(len(isl_dyn_meta["labels"]), 50)
-        self.assertFalse(isl_dyn_eval["heldOutBySigner"])
-        self.assertEqual(isl_dyn_meta["mode"], "dynamic")
-        self.assertEqual(isl_dyn_meta["sequenceLength"], 30)
 
     def test_two_hand_detection_warnings_flags_occluded_isl_classes_only(self) -> None:
         det = {

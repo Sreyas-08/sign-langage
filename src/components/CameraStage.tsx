@@ -190,7 +190,8 @@ export const CameraStage: React.FC<CameraStageProps> = ({
             <div
               role="status"
               aria-live="polite"
-              className="flex items-center gap-2 text-sm font-semibold text-ss-error-text"
+              data-testid="camera-on-indicator"
+              className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ss-error-text"
             >
               <span className="h-2.5 w-2.5 rounded-full bg-ss-error-solid shrink-0" aria-hidden="true" />
               <span className="whitespace-nowrap">Camera On</span>
@@ -200,6 +201,23 @@ export const CameraStage: React.FC<CameraStageProps> = ({
                   ? 'Loading local hand tracker...'
                   : `${handsDetected} ${handsDetected === 1 ? 'hand' : 'hands'} tracked`}
               </span>
+              <span className="text-ss-ink-muted font-normal hidden sm:inline" aria-hidden="true">·</span>
+              <span
+                data-testid="camera-active-privacy-note"
+                className="text-xs font-medium text-ss-ink-muted whitespace-nowrap"
+              >
+                On-device only
+              </span>
+            </div>
+          ) : cameraState === 'paused' ? (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="camera-paused-indicator"
+              className="flex items-center gap-2 text-sm font-semibold text-ss-warning-text"
+            >
+              <CameraOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="whitespace-nowrap">Camera Paused</span>
             </div>
           ) : cameraState === 'simulated' ? (
             <div className="flex items-center gap-2 text-sm font-semibold text-ss-accent-text">
@@ -273,14 +291,20 @@ export const CameraStage: React.FC<CameraStageProps> = ({
             </button>
           )}
 
-          {isLive && (
+          {(isLive || cameraState === 'starting') && (
             <button
               type="button"
               onClick={onStopCamera}
               className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-ss-error-solid hover:bg-ss-error-solid-hover text-ss-on-error text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
             >
               <CameraOff className="w-4 h-4" />
-              <span>{cameraState === 'active' ? 'Stop Camera' : 'Stop Demo'}</span>
+              <span>
+                {cameraState === 'active'
+                  ? 'Stop Camera'
+                  : cameraState === 'starting'
+                    ? 'Cancel'
+                    : 'Stop Demo'}
+              </span>
             </button>
           )}
         </div>
@@ -458,8 +482,56 @@ export const CameraStage: React.FC<CameraStageProps> = ({
             <RefreshCw className="w-8 h-8 text-ss-camera-accent animate-spin mx-auto mb-3" aria-hidden="true" />
             <p className="text-base font-semibold text-ss-camera-ink">Requesting camera access...</p>
             <p className="mt-1 text-xs text-ss-camera-muted">
-              Approve the browser camera prompt to begin tracking.
+              Approve the browser camera prompt to begin tracking. Video stays on your device.
             </p>
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={onStopCamera}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl border border-ss-camera-border bg-ss-camera-panel hover:bg-ss-camera-panel-hover text-ss-camera-ink font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              >
+                <CameraOff className="w-4 h-4" aria-hidden="true" />
+                <span>Cancel</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Camera paused after backgrounding / tab hidden */}
+        {cameraState === 'paused' && (
+          <div
+            role="status"
+            data-testid="camera-paused-card"
+            className="relative z-10 w-full max-w-md mx-auto my-auto px-5 py-6 sm:px-6 sm:py-8 text-center"
+          >
+            <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl border border-ss-camera-border bg-ss-camera-panel text-ss-camera-accent">
+              <CameraOff className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <h2 className="text-lg sm:text-xl font-bold text-ss-camera-ink">
+              Camera paused, tap to resume
+            </h2>
+            <p className="mt-2 text-sm text-ss-camera-muted leading-relaxed">
+              Your camera was released while this tab was in the background to protect battery and privacy. Video never leaves your device.
+            </p>
+            <div className="mt-5 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                data-testid="resume-camera-btn"
+                onClick={onStartCamera}
+                className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-ss-camera-accent hover:bg-ss-camera-accent-hover active:bg-ss-camera-accent-pressed text-ss-camera-on-accent font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              >
+                <Camera className="w-4 h-4" aria-hidden="true" />
+                <span>Resume Camera</span>
+              </button>
+              <button
+                type="button"
+                onClick={onStartSimulator}
+                className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl border border-ss-camera-border bg-ss-camera-panel hover:bg-ss-camera-panel-hover text-ss-camera-ink font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              >
+                <Hand className="w-4 h-4" aria-hidden="true" />
+                <span>Use Demo Simulator</span>
+              </button>
+            </div>
           </div>
         )}
 

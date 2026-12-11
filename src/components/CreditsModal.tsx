@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle, BookOpen, ExternalLink, ShieldCheck, X } from 'lucide-react';
-import { DATASET_CREDITS } from '../data/credits';
+import { DATASET_CREDITS, FONT_CREDITS, LIBRARY_CREDITS } from '../data/credits';
 
 interface CreditsModalProps {
   onClose: () => void;
@@ -192,16 +192,66 @@ export const CreditsModal: React.FC<CreditsModalProps> = ({ onClose }) => {
             </div>
           </section>
 
-          {/* Runtime Libraries */}
-          <section className="pt-2 border-t border-ss-border text-xs text-ss-ink-muted space-y-1">
-            <h3 className="text-sm font-bold text-ss-ink">
-              On-Device Libraries
+          {/* Self-Hosted Fonts */}
+          <section className="pt-2 border-t border-ss-border space-y-2.5">
+            <h3 className="text-sm font-bold text-ss-ink uppercase tracking-wide">
+              Self-Hosted Fonts
             </h3>
-            <p>
-              Hand landmark tracking uses self-hosted <strong className="text-ss-ink">MediaPipe Tasks Vision</strong>{' '}
-              (Apache-2.0) and on-device neural inference uses <strong className="text-ss-ink">TensorFlow.js</strong>{' '}
-              (Apache-2.0).
-            </p>
+            <div className="space-y-2">
+              {FONT_CREDITS.map((font) => (
+                <article
+                  key={font.id}
+                  data-testid={`font-credit-${font.id}`}
+                  className="rounded-xl border border-ss-border bg-ss-surface px-3.5 py-2.5 text-xs space-y-1"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-ss-ink">
+                      {font.name} · <span className="font-normal text-ss-ink-muted">{font.authors}</span>
+                    </span>
+                    <a
+                      href={font.licenseUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-ss-accent-text hover:underline"
+                    >
+                      <span>{font.license}</span>
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  </div>
+                  <p className="text-ss-ink-secondary">{font.usedFor}</p>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          {/* Runtime Libraries */}
+          <section className="pt-2 border-t border-ss-border space-y-2.5">
+            <h3 className="text-sm font-bold text-ss-ink uppercase tracking-wide">
+              On-Device Libraries &amp; Build Tools
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {LIBRARY_CREDITS.map((lib) => (
+                <article
+                  key={lib.id}
+                  data-testid={`library-credit-${lib.id}`}
+                  className="rounded-xl border border-ss-border bg-ss-surface px-3.5 py-2.5 text-xs space-y-1"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-ss-ink">{lib.name}</span>
+                    <a
+                      href={lib.licenseUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-ss-accent-text hover:underline whitespace-nowrap"
+                    >
+                      <span>{lib.license}</span>
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  </div>
+                  <p className="text-ss-ink-secondary">{lib.usedFor}</p>
+                </article>
+              ))}
+            </div>
           </section>
         </div>
       </div>

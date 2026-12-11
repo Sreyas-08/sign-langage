@@ -805,8 +805,8 @@ function concatWeightData(weightData: tf.io.WeightData | undefined): ArrayBuffer
 export async function savePersonalCalibrationToStorage(
   headModel: tf.LayersModel | null,
   metadata: PersonalCalibrationMetadata,
-  samples: readonly CalibrationAttemptSample[],
-): Promise<void> {
+  _samples: readonly CalibrationAttemptSample[],
+): Promise<{ ok: boolean; errorMessage?: string }> {
   try {
     if (headModel && metadata.active) {
       await headModel.save(PERSONAL_CALIBRATION_MODEL_DB_URL);
@@ -818,9 +818,18 @@ export async function savePersonalCalibrationToStorage(
       }
     }
     localStorage.setItem(PERSONAL_CALIBRATION_META_KEY, JSON.stringify(metadata));
-    localStorage.setItem(PERSONAL_CALIBRATION_SAMPLES_KEY, JSON.stringify(samples));
+    // Calibration sample arrays are persisted in IndexedDB (signspeak-user-data-v1), not localStorage.
+    try {
+      localStorage.removeItem(PERSONAL_CALIBRATION_SAMPLES_KEY);
+    } catch {
+      // Ignore cleanup error
+    }
+    return { ok: true };
   } catch {
-    // Ignore storage quota / private-browsing errors; keep in-memory state
+    return {
+      ok: false,
+      errorMessage: "Couldn't save your samples on this device: storage is full or blocked",
+    };
   }
 }
 

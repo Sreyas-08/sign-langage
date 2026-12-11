@@ -11,31 +11,10 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
-        includeAssets: [
-          'icon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-          'fonts/plus-jakarta-sans-latin.woff2',
-          'fonts/plus-jakarta-sans-latin-ext.woff2',
-          'fonts/jetbrains-mono-latin.woff2',
-          'fonts/jetbrains-mono-latin-ext.woff2',
-          'mediapipe/hand_landmarker.task',
-          'mediapipe/vision_wasm_internal.js',
-          'mediapipe/vision_wasm_internal.wasm',
-          'mediapipe/vision_wasm_module_internal.js',
-          'mediapipe/vision_wasm_module_internal.wasm',
-          'models/asl-static-v5/model.json',
-          'models/asl-static-v5/weights.bin',
-          'models/asl-static-v5/metadata.json',
-          'models/asl-static-v5/evaluation.json',
-          'models/isl-dynamic-v2/model.json',
-          'models/isl-dynamic-v2/weights.bin',
-          'models/isl-dynamic-v2/metadata.json',
-          'models/isl-dynamic-v2/evaluation.json',
-        ],
+        registerType: 'prompt',
+        // Keep includeAssets empty so public/ assets are matched once via workbox.globPatterns
+        // instead of being duplicated in the precache manifest.
+        includeAssets: [],
         manifest: {
           id: '/',
           name: 'SignSpeak — Experimental ASL Fingerspelling Recognizer',
@@ -71,9 +50,49 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          // Precache app shell, self-hosted fonts, MediaPipe WASM/task files, and bundled TF.js models
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wasm,task,json,bin}'],
+          // Precache app shell, self-hosted fonts, active MediaPipe WASM/task files, and active bundled models.
+          // Exclude the unused module-variant WASM (~14 MB, cached on-demand if ever requested) and retired/absent model paths.
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wasm,task,json,bin}'],
+          globIgnores: [
+            '**/mediapipe/vision_wasm_module_internal.*',
+            '**/models/asl-static-v4/**',
+            '**/models/isl-dynamic-v1/**',
+            '**/models/isl-static-v1/**',
+            '**/_headers',
+          ],
           maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
+          cleanupOutdatedCaches: true,
+          navigateFallback: '/index.html',
+          runtimeCaching: [
+            {
+              urlPattern: ({ url }) => url.pathname.startsWith('/mediapipe/'),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'signspeak-mediapipe-runtime',
+                expiration: {
+                  maxEntries: 10,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: ({ url }) => url.pathname.startsWith('/models/'),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'signspeak-models-runtime',
+                expiration: {
+                  maxEntries: 30,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+          ],
         },
         devOptions: {
           enabled: true,

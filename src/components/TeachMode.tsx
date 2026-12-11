@@ -689,7 +689,12 @@ export const TeachMode: React.FC<TeachModeProps> = ({
                     className="h-2.5 w-2.5 rounded-full bg-ss-error-solid shrink-0"
                     aria-hidden="true"
                   />
-                  <span>Camera On</span>
+                  <span>Camera On · On-device</span>
+                </span>
+              ) : cameraState === 'paused' ? (
+                <span className="inline-flex items-center gap-1.5 text-ss-warning-text whitespace-nowrap">
+                  <CameraOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Camera Paused</span>
                 </span>
               ) : cameraState === 'simulated' ? (
                 <span className="inline-flex items-center gap-1.5 text-ss-accent-text whitespace-nowrap">
@@ -760,7 +765,7 @@ export const TeachMode: React.FC<TeachModeProps> = ({
                 </button>
               )}
 
-              {isFeedReady ? (
+              {isFeedReady || cameraState === 'starting' ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -770,7 +775,13 @@ export const TeachMode: React.FC<TeachModeProps> = ({
                   className="min-h-[34px] px-2.5 rounded-lg bg-ss-error-solid hover:bg-ss-error-solid-hover text-ss-on-error text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                 >
                   <CameraOff className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{cameraState === 'active' ? 'Stop' : 'Stop Demo'}</span>
+                  <span>
+                    {cameraState === 'active'
+                      ? 'Stop'
+                      : cameraState === 'starting'
+                        ? 'Cancel'
+                        : 'Stop Demo'}
+                  </span>
                 </button>
               ) : (
                 <button
@@ -779,7 +790,7 @@ export const TeachMode: React.FC<TeachModeProps> = ({
                   className="min-h-[34px] px-3 rounded-lg bg-ss-accent hover:bg-ss-accent-hover active:bg-ss-accent-pressed text-ss-on-accent text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
                 >
                   <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Start</span>
+                  <span>{cameraState === 'paused' ? 'Resume' : 'Start'}</span>
                 </button>
               )}
             </div>
@@ -807,14 +818,20 @@ export const TeachMode: React.FC<TeachModeProps> = ({
               }`}
             />
 
-            {/* Idle prompt when camera/demo not yet started */}
+            {/* Idle / paused prompt when camera/demo not yet active */}
             {!isFeedReady && (
               <div className="relative z-10 px-4 py-4 text-center max-w-xs">
                 <p className="text-xs sm:text-sm font-semibold text-ss-camera-ink">
-                  Live Hand Preview
+                  {cameraState === 'paused'
+                    ? 'Camera paused, tap to resume'
+                    : cameraState === 'starting'
+                      ? 'Requesting camera access...'
+                      : 'Live Hand Preview'}
                 </p>
                 <p className="mt-1 text-[11px] sm:text-xs text-ss-camera-muted leading-snug">
-                  Start your camera (stays on-device) or Demo Feed to frame your hand before capturing.
+                  {cameraState === 'paused'
+                    ? 'Camera released while backgrounded. Video stays on your device.'
+                    : 'Start your camera (stays on-device) or Demo Feed to frame your hand before capturing.'}
                 </p>
                 <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                   <button
@@ -823,7 +840,7 @@ export const TeachMode: React.FC<TeachModeProps> = ({
                     className="min-h-[38px] px-3.5 rounded-xl bg-ss-camera-accent hover:opacity-90 text-ss-camera text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-opacity"
                   >
                     <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Start Camera</span>
+                    <span>{cameraState === 'paused' ? 'Resume Camera' : 'Start Camera'}</span>
                   </button>
                   <button
                     type="button"

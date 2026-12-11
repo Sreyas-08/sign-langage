@@ -919,12 +919,19 @@ export const SignGuide: React.FC<SignGuideProps> = ({
                       aria-hidden="true"
                     />
                     <span className="font-semibold text-ss-error-text">
-                      Live Camera
+                      Camera On
                     </span>
                     <span aria-hidden="true" className="text-ss-ink-muted">
                       ·
                     </span>
-                    <span>On-device tracking</span>
+                    <span>On-device only</span>
+                  </>
+                ) : cameraState === 'paused' ? (
+                  <>
+                    <CameraOff className="w-4 h-4 text-ss-warning-text" aria-hidden="true" />
+                    <span className="font-semibold text-ss-warning-text">
+                      Camera paused, tap to resume
+                    </span>
                   </>
                 ) : cameraState === 'simulated' ? (
                   <>
@@ -988,7 +995,7 @@ export const SignGuide: React.FC<SignGuideProps> = ({
                   type="button"
                   onClick={() => setHapticsEnabled((v) => !v)}
                   aria-pressed={hapticsEnabled}
-                  aria-label="Toggle gentle haptic posture nudges"
+                  aria-label="Haptics — toggle gentle posture nudges"
                   className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                     hapticsEnabled
                       ? 'border-ss-accent-border bg-ss-accent-subtle text-ss-accent-text'
@@ -1003,7 +1010,7 @@ export const SignGuide: React.FC<SignGuideProps> = ({
                   <button
                     type="button"
                     onClick={onSwitchCamera}
-                    aria-label="Switch between front and back camera"
+                    aria-label="Flip — switch between front and back camera"
                     className="min-h-[38px] px-3 rounded-xl border border-ss-control bg-ss-raised text-ss-ink hover:bg-ss-hover text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                   >
                     <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1011,14 +1018,20 @@ export const SignGuide: React.FC<SignGuideProps> = ({
                   </button>
                 )}
 
-                {isLiveFeed ? (
+                {isLiveFeed || cameraState === 'starting' ? (
                   <button
                     type="button"
                     onClick={onStopCamera}
                     className="min-h-[38px] px-3 rounded-xl bg-ss-error-solid hover:bg-ss-error-solid-hover text-ss-on-error text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                   >
                     <CameraOff className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{cameraState === 'active' ? 'Stop Camera' : 'Stop Demo'}</span>
+                    <span>
+                      {cameraState === 'active'
+                        ? 'Stop Camera'
+                        : cameraState === 'starting'
+                          ? 'Cancel'
+                          : 'Stop Demo'}
+                    </span>
                   </button>
                 ) : (
                   <button
@@ -1027,7 +1040,7 @@ export const SignGuide: React.FC<SignGuideProps> = ({
                     className="min-h-[38px] px-3.5 rounded-xl bg-ss-accent hover:bg-ss-accent-hover active:bg-ss-accent-pressed text-ss-on-accent text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
                   >
                     <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Start Camera</span>
+                    <span>{cameraState === 'paused' ? 'Resume Camera' : 'Start Camera'}</span>
                   </button>
                 )}
               </div>
@@ -1316,7 +1329,7 @@ export const SignGuide: React.FC<SignGuideProps> = ({
                     onClick={() =>
                       updatePlayback((prev) => stepPlaybackFrame(prev, -WALKTHROUGH_FRAME_STEP))
                     }
-                    aria-label="Step animation backward"
+                    aria-label="Back — step animation backward"
                     title={`Step backward ${WALKTHROUGH_FRAME_STEP} frames`}
                     className="min-h-[38px] px-2 rounded-xl border border-ss-control bg-ss-raised hover:bg-ss-hover text-ss-ink inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap"
                   >
@@ -1330,7 +1343,7 @@ export const SignGuide: React.FC<SignGuideProps> = ({
                     onClick={() =>
                       updatePlayback((prev) => stepPlaybackFrame(prev, WALKTHROUGH_FRAME_STEP))
                     }
-                    aria-label="Step animation forward"
+                    aria-label="Fwd — step animation forward"
                     title={`Step forward ${WALKTHROUGH_FRAME_STEP} frames`}
                     className="min-h-[38px] px-2 rounded-xl border border-ss-control bg-ss-raised hover:bg-ss-hover text-ss-ink inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap"
                   >
@@ -1449,7 +1462,7 @@ export const SignGuide: React.FC<SignGuideProps> = ({
                   <button
                     type="button"
                     onClick={handlePrevSign}
-                    aria-label="Previous sign"
+                    aria-label="Prev — previous sign"
                     className="min-h-[44px] px-2 sm:px-2.5 rounded-xl border border-ss-control bg-ss-raised hover:bg-ss-hover text-ss-ink inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap shrink-0"
                   >
                     <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />

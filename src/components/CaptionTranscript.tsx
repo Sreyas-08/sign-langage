@@ -27,6 +27,8 @@ interface CaptionTranscriptProps {
   autoSpeak: boolean;
   isSpeaking: boolean;
   speechSupported: boolean;
+  speechUnlocked?: boolean;
+  voicesAvailable?: boolean;
   onAcceptSuggestion: (word: string) => void;
   onAddSpace: () => void;
   onDelete: () => void;
@@ -34,6 +36,7 @@ interface CaptionTranscriptProps {
   onSpeak: () => void;
   onStopSpeak: () => void;
   onToggleAutoSpeak: () => void;
+  onEnableVoice?: () => void;
   onOpenFullscreen: () => void;
   onQuickWord: (word: string) => void;
 }
@@ -51,6 +54,8 @@ export const CaptionTranscript: React.FC<CaptionTranscriptProps> = ({
   autoSpeak,
   isSpeaking,
   speechSupported,
+  speechUnlocked = true,
+  voicesAvailable = true,
   onAcceptSuggestion,
   onAddSpace,
   onDelete,
@@ -58,6 +63,7 @@ export const CaptionTranscript: React.FC<CaptionTranscriptProps> = ({
   onSpeak,
   onStopSpeak,
   onToggleAutoSpeak,
+  onEnableVoice,
   onOpenFullscreen,
   onQuickWord,
 }) => {
@@ -91,7 +97,18 @@ export const CaptionTranscript: React.FC<CaptionTranscriptProps> = ({
                 : 'Letters combine into words · Tap Space to finish a spelled word'}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {speechSupported && !speechUnlocked && onEnableVoice && (
+              <button
+                type="button"
+                data-testid="enable-voice-btn"
+                onClick={onEnableVoice}
+                className="min-h-[40px] px-3 rounded-xl border border-ss-accent-border bg-ss-accent text-ss-on-accent hover:bg-ss-accent-hover text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Volume2 className="w-4 h-4" aria-hidden="true" />
+                <span>Enable voice</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onToggleAutoSpeak}
@@ -110,7 +127,7 @@ export const CaptionTranscript: React.FC<CaptionTranscriptProps> = ({
               type="button"
               onClick={onOpenFullscreen}
               disabled={!hasText}
-              aria-label="Show caption in large fullscreen view"
+              aria-label="Show Big — caption in large fullscreen view"
               className="min-h-[40px] px-3 rounded-xl border border-ss-control bg-ss-raised text-xs font-semibold text-ss-ink hover:bg-ss-hover disabled:bg-ss-disabled-bg disabled:text-ss-disabled-text disabled:border-ss-border disabled:cursor-not-allowed inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
               <Maximize2 className="w-4 h-4" />
@@ -118,6 +135,16 @@ export const CaptionTranscript: React.FC<CaptionTranscriptProps> = ({
             </button>
           </div>
         </div>
+
+        {speechSupported && !voicesAvailable && (
+          <div
+            role="status"
+            data-testid="speech-no-voices-notice"
+            className="mt-2.5 rounded-lg border border-ss-border bg-ss-subtle px-3 py-2 text-[11px] text-ss-ink-muted"
+          >
+            No speech voices are reported by this browser yet. Captions still work normally.
+          </div>
+        )}
 
         {/* High-contrast large caption display */}
         <div

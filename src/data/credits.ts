@@ -144,3 +144,88 @@ export const DATASET_CREDITS: ReadonlyArray<DatasetCreditEntry> = [
       'Permission and licensing are to be requested from RKMVERI (indiansignlanguage.org). No images, videos, or sign descriptions from the portal are included in SignSpeak. This portal is an institutional vocabulary reference and is NOT the government ISLRTC dictionary.',
   },
 ];
+
+export interface FontCreditEntry {
+  id: string;
+  name: string;
+  authors: string;
+  license: string;
+  licenseUrl: string;
+  sourceUrl: string;
+  usedFor: string;
+}
+
+export const FONT_CREDITS: ReadonlyArray<FontCreditEntry> = [
+  {
+    id: 'plus-jakarta-sans',
+    name: 'Plus Jakarta Sans',
+    authors: 'Tokotype Foundry',
+    license: 'SIL Open Font License 1.1 (OFL-1.1)',
+    licenseUrl: 'https://openfontlicense.org/',
+    sourceUrl: 'https://github.com/tokotype/PlusJakartaSans',
+    usedFor: 'Self-hosted primary UI typography (public/fonts/plus-jakarta-sans-*.woff2).',
+  },
+  {
+    id: 'jetbrains-mono',
+    name: 'JetBrains Mono',
+    authors: 'JetBrains s.r.o.',
+    license: 'SIL Open Font License 1.1 (OFL-1.1)',
+    licenseUrl: 'https://openfontlicense.org/',
+    sourceUrl: 'https://github.com/JetBrains/JetBrainsMono',
+    usedFor: 'Self-hosted monospace metrics, letter badges, and debug readouts (public/fonts/jetbrains-mono-*.woff2).',
+  },
+];
+
+export interface LibraryCreditEntry {
+  id: string;
+  name: string;
+  license: string;
+  licenseUrl: string;
+  usedFor: string;
+}
+
+export const LIBRARY_CREDITS: ReadonlyArray<LibraryCreditEntry> = [
+  {
+    id: 'mediapipe-tasks-vision',
+    name: 'MediaPipe Tasks Vision (@mediapipe/tasks-vision)',
+    license: 'Apache-2.0',
+    licenseUrl: 'https://www.apache.org/licenses/LICENSE-2.0',
+    usedFor: 'Self-hosted on-device 21-point hand landmark tracking (WASM + hand_landmarker.task).',
+  },
+  {
+    id: 'tensorflow-js',
+    name: 'TensorFlow.js (@tensorflow/tfjs)',
+    license: 'Apache-2.0',
+    licenseUrl: 'https://www.apache.org/licenses/LICENSE-2.0',
+    usedFor: 'On-device sign classification, personal calibration, and Teach-tab training.',
+  },
+  {
+    id: 'react',
+    name: 'React & React DOM',
+    license: 'MIT',
+    licenseUrl: 'https://opensource.org/licenses/MIT',
+    usedFor: 'Application user interface.',
+  },
+  {
+    id: 'lucide-react',
+    name: 'Lucide Icons (lucide-react)',
+    license: 'ISC',
+    licenseUrl: 'https://opensource.org/licenses/ISC',
+    usedFor: 'User interface icons.',
+  },
+  {
+    id: 'tailwindcss',
+    name: 'Tailwind CSS',
+    license: 'MIT',
+    licenseUrl: 'https://opensource.org/licenses/MIT',
+    usedFor: 'Design tokens and responsive styling.',
+  },
+  {
+    id: 'vite-pwa',
+    name: 'Vite, vite-plugin-pwa & Workbox',
+    license: 'MIT',
+    licenseUrl: 'https://opensource.org/licenses/MIT',
+    usedFor: 'Static build tooling and offline service-worker precaching.',
+  },
+];
+

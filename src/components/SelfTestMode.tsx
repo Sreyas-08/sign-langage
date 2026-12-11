@@ -491,7 +491,12 @@ export const SelfTestMode: React.FC<SelfTestModeProps> = ({
               {cameraState === 'active' ? (
                 <>
                   <span className="h-2.5 w-2.5 rounded-full bg-ss-error-solid" aria-hidden="true" />
-                  <span className="text-ss-error-text">Live Camera</span>
+                  <span className="text-ss-error-text">Camera On · On-device</span>
+                </>
+              ) : cameraState === 'paused' ? (
+                <>
+                  <CameraOff className="w-4 h-4 text-ss-warning-text" aria-hidden="true" />
+                  <span className="text-ss-warning-text">Camera Paused</span>
                 </>
               ) : cameraState === 'simulated' ? (
                 <>
@@ -519,14 +524,20 @@ export const SelfTestMode: React.FC<SelfTestModeProps> = ({
                   <span>Flip</span>
                 </button>
               )}
-              {isLiveFeed ? (
+              {isLiveFeed || cameraState === 'starting' ? (
                 <button
                   type="button"
                   onClick={onStopCamera}
                   className="min-h-[36px] px-3 rounded-xl bg-ss-error-solid hover:bg-ss-error-solid-hover text-ss-on-error text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <CameraOff className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{cameraState === 'active' ? 'Stop Camera' : 'Stop Demo'}</span>
+                  <span>
+                    {cameraState === 'active'
+                      ? 'Stop Camera'
+                      : cameraState === 'starting'
+                        ? 'Cancel'
+                        : 'Stop Demo'}
+                  </span>
                 </button>
               ) : (
                 <>
@@ -544,7 +555,7 @@ export const SelfTestMode: React.FC<SelfTestModeProps> = ({
                     className="min-h-[36px] px-3.5 rounded-xl bg-ss-accent hover:bg-ss-accent-hover active:bg-ss-accent-pressed text-ss-on-accent text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                   >
                     <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Start Camera</span>
+                    <span>{cameraState === 'paused' ? 'Resume Camera' : 'Start Camera'}</span>
                   </button>
                 </>
               )}
@@ -570,11 +581,14 @@ export const SelfTestMode: React.FC<SelfTestModeProps> = ({
             {!isLiveFeed && (
               <div className="relative z-10 px-6 text-center space-y-2 max-w-sm">
                 <p className="text-sm font-semibold text-ss-camera-ink">
-                  Start your camera (or Demo Hand) to run a local self-test
+                  {cameraState === 'paused'
+                    ? 'Camera paused, tap to resume'
+                    : 'Start your camera (or Demo Hand) to run a local self-test'}
                 </p>
                 <p className="text-xs text-ss-camera-muted">
-                  Live predictions appear here so you can check how the model behaves on your own
-                  hands and lighting.
+                  {cameraState === 'paused'
+                    ? 'Your camera was released while backgrounded. Video never leaves your device.'
+                    : 'Live predictions appear here so you can check how the model behaves on your own hands and lighting.'}
                 </p>
               </div>
             )}

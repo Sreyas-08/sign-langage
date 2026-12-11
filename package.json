@@ -1,14 +1,22 @@
 {
-  "name": "react-example",
+  "name": "signspeak",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.5.0-beta.1",
+  "description": "On-device experimental ASL fingerspelling recognizer and ISL vocabulary guide built with self-hosted MediaPipe and TensorFlow.js.",
   "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "npx tsx --test src/hooks/*.test.ts src/utils/*.test.ts src/components/*.test.ts src/ml/*.test.ts",
+    "test:py": "python3 -m unittest discover -s python_pipeline -p 'test_*.py' -v",
+    "verify:models": "node scripts/verify_models.mjs",
+    "check": "npm run lint && npm test && npm run test:py && npm run verify:models && npm run build"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.2.3",
@@ -16,7 +24,6 @@
     "@tensorflow/tfjs": "^4.22.0",
     "@vitejs/plugin-react": "^6.1.1",
     "lucide-react": "^0.546.0",
-    "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0",
@@ -26,9 +33,7 @@
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "autoprefixer": "^10.4.21",
     "axe-core": "^4.14.1",
-    "esbuild": "^0.25.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"

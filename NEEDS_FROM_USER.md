@@ -27,9 +27,9 @@ From now on, treat **all four** of the following evaluation sets as **previously
 
 Make all future tuning decisions strictly on the **4 dev signers** (`danrasband_01`, `massey_hand2`, `massey_hand4`, `massey_hand5`) plus any new dedicated training/dev volunteer signers, and reserve a fresh untouched volunteer test set (`>= 6` signers) for one-time final evaluation.
 
-### Known Pre-Existing Missing-Artifact Test Failures (Retired `asl-static-v4` & Missing `isl-static-v1`)
+### Model Test & Verification Status (`asl-static-v5`, `isl-dynamic-v2`, Retired `v4`/`v1`, Absent `isl-static-v1`)
 
-- Legacy tests targeting retired `public/models/asl-static-v4/{model.json,metadata.json}` and missing `public/models/isl-static-v1/{model.json,metadata.json}` are intentionally left unweakened while those legacy binary artifacts are absent. Active `asl-static-v5` and `isl-dynamic-v2` tests all verify SHA-256 hashes, TF.js loading, label parity, and provenance rules directly.
+- All active `asl-static-v5` and `isl-dynamic-v2` tests verify SHA-256 hashes, TF.js loading, label parity, and provenance rules directly (and `npm run verify:models` confirms retired `asl-static-v4` and `isl-dynamic-v1` ship no active weights). The two TypeScript tests and one Python test covering absent `public/models/isl-static-v1/` skip explicitly with the stated reason `"isl-static-v1 model files are absent (optional ISL fingerspelling disabled by default)"` until real ISL fingerspelling files are provided.
 
 ### Rebuilding `public/models/isl-dynamic-v2/` Directly from Zenodo 4010759 (Optional Strictest Provenance)
 

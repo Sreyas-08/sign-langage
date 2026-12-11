@@ -15,6 +15,7 @@ import { CreditsModal } from './components/CreditsModal';
 import { FullscreenCaptionModal } from './components/FullscreenCaptionModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { PrivacyModal } from './components/PrivacyModal';
 import { SelfTestMode } from './components/SelfTestMode';
 import { LiveSmootherSnapshot } from './components/AbComparisonPanel';
 import { SettingsModal } from './components/SettingsModal';
@@ -80,8 +81,6 @@ import {
   CalibrationCompatibilityCheck,
   PersonalCalibrationMetadata,
   PortablePersonalCalibrationBundle,
-  loadStoredPersonalCalibrationSamples,
-  saveStoredPersonalCalibrationSamples,
 } from './ml/personalCalibration';
 import {
   SlidingWindowBuffer,
@@ -101,10 +100,16 @@ import {
   PortableModelBundle,
   createTeachSessionId,
   getOrCreateLocalSignerId,
-  loadStoredDataset,
   saveLocalSignerId,
-  saveStoredDataset,
 } from './ml/tfjsTrainer';
+import {
+  DeviceDataCategoryId,
+  createEmptyDataset,
+  loadCalibrationSamplesWithMigration,
+  loadTeachDatasetWithMigration,
+  saveCalibrationSamplesToIdb,
+  saveTeachDatasetToIdb,
+} from './utils/localDataStore';
 import {
   AppSettings,
   BundledModelMetadata,
@@ -129,8 +134,10 @@ import {
   VoiceOption,
   getAvailableVoices,
   isSpeechSupported,
+  isSpeechUnlocked,
   speakText,
   stopSpeaking,
+  unlockSpeechSynthesis,
 } from './utils/speech';
 import { getNavigationA11yConfig, getNavItemAriaCurrent } from './utils/uiHelpers';
 
@@ -239,14 +246,20 @@ export default function App() {
     videoRef,
     mediaStream,
     cameraState,
+    hasLiveStream,
+    isDetectionPaused,
+    streamSessionId,
     facingMode,
     errorInfo,
     startCamera,
     stopCamera,
+    cancelPendingStart,
     switchCamera,
     startSimulatedMode,
     setResolution,
   } = useSignCamera();
+  const isDetectionPausedRef = useRef(isDetectionPaused);
+  isDetectionPausedRef.current = isDetectionPaused;
 
   // Hand tracker, adaptive performance & ML refs
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -346,6 +359,7 @@ export default function App() {
   const [bundledStaticLoadAttemptedByLang, setBundledStaticLoadAttemptedByLang] = useState<
     Record<SignLanguageCode, boolean>
   >({ ASL: false, ISL: false });
+  const [bundledDynamicLoadAttempted, setBundledDynamicLoadAttempted] = useState<boolean>(false);
   const [bundledStaticLoadErrorByLang, setBundledStaticLoadErrorByLang] = useState<
     Record<SignLanguageCode, string | null>
   >({ ASL: null, ISL: null });
@@ -366,9 +380,10 @@ export default function App() {
   const [teachInitialSubTab, setTeachInitialSubTab] = useState<'static' | 'dynamic' | 'calibrate'>(
     'static',
   );
-  const [calibrationSamples, setCalibrationSamples] = useState<CalibrationAttemptSample[]>(() =>
-    loadStoredPersonalCalibrationSamples(),
-  );
+  const [showPrivacy, setShowPrivacy] = useState(false);
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [calibrationSamples, setCalibrationSamples] = useState<CalibrationAttemptSample[]>([]);
+  const calibrationHydratedRef = useRef(false);
   const [personalCalibrationMeta, setPersonalCalibrationMeta] =
     useState<PersonalCalibrationMetadata | null>(null);
   const [personalCalibrationCompatibility, setPersonalCalibrationCompatibility] =
@@ -405,10 +420,12 @@ export default function App() {
   // Speech state
   const speechSupported = isSpeechSupported();
   const [voices, setVoices] = useState<VoiceOption[]>([]);
+  const [speechUnlocked, setSpeechUnlocked] = useState<boolean>(() => isSpeechUnlocked());
   const [isSpeaking, setIsSpeaking] = useState(false);
 
-  // Teach mode state (isolated per language pack)
-  const [dataset, setDataset] = useState<SignDataset>(() => loadStoredDataset(settings.language));
+  // Teach mode state (isolated per language pack, persisted in IndexedDB)
+  const [dataset, setDataset] = useState<SignDataset>(() => createEmptyDataset(settings.language));
+  const datasetHydratedLangRef = useRef<SignLanguageCode | null>(null);
   const [staticSummaryByLang, setStaticSummaryByLang] = useState<
     Record<SignLanguageCode, TrainedModelSummary | null>
   >({ ASL: null, ISL: null });
@@ -604,9 +621,20 @@ export default function App() {
     stableStaticStreakRef.current = { label: null, count: 0 };
   }, [simulatedSign, simulatedHand, simulatedCameraFacing]);
 
-  // Reload isolated Teach dataset and reset temporal smoothing when switching ASL <-> ISL
+  // Reload isolated Teach dataset from IndexedDB (with verified migration from localStorage)
+  // and reset temporal smoothing when switching ASL <-> ISL
   useEffect(() => {
-    setDataset(loadStoredDataset(settings.language));
+    cancelPendingStart();
+    let cancelled = false;
+    datasetHydratedLangRef.current = null;
+    void loadTeachDatasetWithMigration(settings.language).then((res) => {
+      if (cancelled) return;
+      setDataset(res.dataset);
+      datasetHydratedLangRef.current = settings.language;
+      if (res.errorMessage) {
+        setStorageWarning(res.errorMessage);
+      }
+    });
     setHasUnreviewedIslOutput(false);
     setHasExperimentalDynamicOutput(false);
     setPendingExperimentalLetter(null);
@@ -617,16 +645,61 @@ export default function App() {
     bundledDynamicWindowBufferRef.current.clear();
     prevFrameTsRef.current = null;
     stableStaticStreakRef.current = { label: null, count: 0 };
-  }, [settings.language]);
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.language, cancelPendingStart]);
 
-  // Persist custom dataset to its own language-isolated localStorage key
+  // Load personal calibration samples from IndexedDB (with verified migration from localStorage)
   useEffect(() => {
-    saveStoredDataset(dataset);
+    let cancelled = false;
+    void loadCalibrationSamplesWithMigration().then((res) => {
+      if (cancelled) return;
+      setCalibrationSamples(res.samples);
+      calibrationHydratedRef.current = true;
+      if (res.errorMessage) {
+        setStorageWarning(res.errorMessage);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Cancel any in-flight camera startup if the user switches tabs while getUserMedia is pending
+  useEffect(() => {
+    cancelPendingStart();
+  }, [activeTab, cancelPendingStart]);
+
+  // Reset MediaPipe video-time deduplication whenever the camera stream restarts, switches, or resumes
+  useEffect(() => {
+    trackerRef.current?.resetTiming();
+  }, [streamSessionId]);
+
+  // Persist custom dataset to IndexedDB (debounced) and surface quota/blocked errors visibly
+  useEffect(() => {
+    if (datasetHydratedLangRef.current !== dataset.language) return;
+    const timer = window.setTimeout(() => {
+      void saveTeachDatasetToIdb(dataset).then((res) => {
+        if (!res.ok && res.errorMessage) {
+          setStorageWarning(res.errorMessage);
+        }
+      });
+    }, 200);
+    return () => window.clearTimeout(timer);
   }, [dataset]);
 
-  // Persist personal calibration attempt landmarks to isolated storage
+  // Persist personal calibration attempt landmarks to IndexedDB (debounced) and surface errors
   useEffect(() => {
-    saveStoredPersonalCalibrationSamples(calibrationSamples);
+    if (!calibrationHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      void saveCalibrationSamplesToIdb(calibrationSamples).then((res) => {
+        if (!res.ok && res.errorMessage) {
+          setStorageWarning(res.errorMessage);
+        }
+      });
+    }, 200);
+    return () => window.clearTimeout(timer);
   }, [calibrationSamples]);
 
   // Initialize TensorFlow.js engine: load bundled static + dynamic models & restore isolated user IndexedDB models
@@ -635,27 +708,32 @@ export default function App() {
     customEngineRef.current = engine;
 
     for (const lang of ['ASL', 'ISL'] as const) {
-      void engine
-        .loadBundledStaticModel(undefined, lang)
-        .then(({ metadata, evaluation, loadError }) => {
-          setBundledMetaByLang((prev) => ({ ...prev, [lang]: metadata }));
-          setBundledEvalByLang((prev) => ({ ...prev, [lang]: evaluation }));
-          setBundledStaticLoadAttemptedByLang((prev) => ({ ...prev, [lang]: true }));
-          setBundledStaticLoadErrorByLang((prev) => ({ ...prev, [lang]: loadError ?? null }));
-          if (lang === 'ASL') {
-            void engine
-              .restorePersonalCalibration()
-              .then(({ metadata: calMeta, compatibility }) => {
-                setPersonalCalibrationMeta(calMeta);
-                setPersonalCalibrationCompatibility(compatibility);
-              });
-          }
-        });
+      if (lang === 'ASL' || settingsRef.current.enableExperimentalIslFingerspelling) {
+        void engine
+          .loadBundledStaticModel(undefined, lang)
+          .then(({ metadata, evaluation, loadError }) => {
+            setBundledMetaByLang((prev) => ({ ...prev, [lang]: metadata }));
+            setBundledEvalByLang((prev) => ({ ...prev, [lang]: evaluation }));
+            setBundledStaticLoadAttemptedByLang((prev) => ({ ...prev, [lang]: true }));
+            setBundledStaticLoadErrorByLang((prev) => ({ ...prev, [lang]: loadError ?? null }));
+            if (lang === 'ASL') {
+              void engine
+                .restorePersonalCalibration()
+                .then(({ metadata: calMeta, compatibility }) => {
+                  setPersonalCalibrationMeta(calMeta);
+                  setPersonalCalibrationCompatibility(compatibility);
+                });
+            }
+          });
+      } else {
+        setBundledStaticLoadAttemptedByLang((prev) => ({ ...prev, ISL: true }));
+      }
 
       if (lang === 'ISL') {
         void engine.loadBundledDynamicModel(undefined, lang).then(({ metadata, evaluation }) => {
           setBundledDynMetaByLang((prev) => ({ ...prev, [lang]: metadata }));
           setBundledDynEvalByLang((prev) => ({ ...prev, [lang]: evaluation }));
+          setBundledDynamicLoadAttempted(true);
         });
       }
 
@@ -698,6 +776,7 @@ export default function App() {
       if (e.key === 'Escape') {
         setShowSettings(false);
         setShowCredits(false);
+        setShowPrivacy(false);
         setFullscreenText(null);
         return;
       }
@@ -711,8 +790,17 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKey);
   }, []);
 
+  const handleEnableVoice = useCallback(() => {
+    const ok = unlockSpeechSynthesis();
+    if (ok) {
+      setSpeechUnlocked(true);
+    }
+    setVoices(getAvailableVoices());
+  }, []);
+
   const handleSpeak = useCallback((textToSpeak: string) => {
     if (!textToSpeak.trim()) return;
+    setSpeechUnlocked(true);
     speakText(
       textToSpeak,
       settingsRef.current.speech,
@@ -941,6 +1029,10 @@ export default function App() {
     let latestFps = 0;
 
     const tick = (now: number) => {
+      if (cameraState === 'active' && isDetectionPausedRef.current) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
       const s = settingsRef.current;
       const t0 = performance.now();
       let rawHands: Landmark3D[][] = [];
@@ -1259,11 +1351,11 @@ export default function App() {
               s.useCustomModels &&
               s.enableDynamicSigns &&
               engine?.getDynamicSummary(s.language) &&
-              windowBufferRef.current.size() >= 18 &&
+              windowBufferRef.current.hasEnoughDuration(600, 9) &&
               motionEnergy > 0.008
             ) {
               const pred = engine.predictDynamic(
-                windowBufferRef.current.toFeatureMatrix(),
+                windowBufferRef.current.toTimeNormalizedFeatureMatrix(1000, DEFAULT_WINDOW_SIZE),
                 s.language,
               );
               if (pred && pred.confidence >= s.confidenceThreshold) {
@@ -1280,10 +1372,13 @@ export default function App() {
               s.enableDynamicSigns &&
               islDynamicAvailableRef.current &&
               engine?.getBundledDynamicMetadata('ISL') &&
-              bundledDynamicWindowBufferRef.current.size() >= 18
+              bundledDynamicWindowBufferRef.current.hasEnoughDuration(600, 9)
             ) {
               const pred = engine.predictBundledDynamic(
-                bundledDynamicWindowBufferRef.current.toFeatureMatrix(),
+                bundledDynamicWindowBufferRef.current.toTimeNormalizedFeatureMatrix(
+                  1000,
+                  DEFAULT_WINDOW_SIZE,
+                ),
                 'ISL',
               );
               const dynErr = engine.getLastBundledDynamicPredictError('ISL');
@@ -2028,6 +2123,38 @@ export default function App() {
     setReplaySummary(null);
   }, []);
 
+  const handleLocalDataChanged = useCallback(
+    (category: DeviceDataCategoryId | 'all') => {
+      if (category === 'all' || category === 'settings') {
+        setSettings(DEFAULT_APP_SETTINGS);
+      }
+      if (category === 'all' || category === 'teach-samples') {
+        datasetHydratedLangRef.current = settingsRef.current.language;
+        setDataset(createEmptyDataset(settingsRef.current.language));
+      }
+      if (category === 'all' || category === 'calibration') {
+        calibrationHydratedRef.current = true;
+        setCalibrationSamples([]);
+        setPersonalCalibrationMeta(null);
+        setPersonalCalibrationCompatibility({ compatible: false, reason: null });
+        void customEngineRef.current?.resetPersonalCalibration();
+      }
+      if (category === 'all' || category === 'trained-models') {
+        setStaticSummaryByLang({ ASL: null, ISL: null });
+        setDynamicSummaryByLang({ ASL: null, ISL: null });
+        void customEngineRef.current?.clearModel('static', 'ASL');
+        void customEngineRef.current?.clearModel('dynamic', 'ASL');
+        void customEngineRef.current?.clearModel('static', 'ISL');
+        void customEngineRef.current?.clearModel('dynamic', 'ISL');
+      }
+      if (category === 'all' || category === 'signer-id') {
+        const nextId = getOrCreateLocalSignerId();
+        setLocalSignerId(nextId);
+      }
+    },
+    [],
+  );
+
   const handleReplaySequenceFile = useCallback(async (file: File) => {
     try {
       const text = await file.text();
@@ -2113,6 +2240,8 @@ export default function App() {
         bundledStaticMeta: bundledModelMeta,
         bundledStaticLoadAttempted: bundledStaticLoadAttemptedByLang[settings.language],
         bundledStaticLoadError: bundledStaticLoadErrorByLang[settings.language],
+        bundledStaticHashMismatch:
+          !bundledModelEval.verified && bundledModelEval.reason === 'hash-mismatch',
         bundledDynamicMeta,
         bundledDynamicHashVerified: islDynamicModelAvailable,
         useCustomModels: settings.useCustomModels,
@@ -2124,6 +2253,7 @@ export default function App() {
       }),
     [
       bundledDynamicMeta,
+      bundledModelEval,
       bundledModelMeta,
       bundledPredictError,
       bundledStaticLoadAttemptedByLang,
@@ -2199,15 +2329,21 @@ export default function App() {
 
       {/* Persistent Active-Camera Safety Indicator when camera is running while viewing a tab without a visible camera */}
       {cameraState === 'active' &&
+        hasLiveStream &&
         activeTab !== 'interpret' &&
         activeTab !== 'guide' &&
         activeTab !== 'teach' &&
         activeTab !== 'self-test' && (
-        <div role="status" aria-live="polite" className="bg-ss-error-solid text-ss-on-error px-4 py-2">
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="persistent-camera-on-banner"
+          className="bg-ss-error-solid text-ss-on-error px-4 py-2"
+        >
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
               <span className="h-2.5 w-2.5 rounded-full bg-ss-on-error shrink-0" aria-hidden="true" />
-              <span>Camera is active locally on your device</span>
+              <span>Camera On · Video stays on your device (never uploaded)</span>
             </div>
             <button
               type="button"
@@ -2216,6 +2352,32 @@ export default function App() {
             >
               <CameraOff className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Stop Camera</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Storage Full / Blocked Warning Banner */}
+      {storageWarning && (
+        <div
+          role="alert"
+          data-testid="storage-error-banner"
+          className="bg-ss-warning-bg border-b border-ss-warning-border text-ss-warning-text px-4 py-2.5"
+        >
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+            <div className="flex items-center gap-2 font-semibold">
+              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                {storageWarning} Your in-memory session is still active — you can export your
+                samples as JSON in the Teach tab.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStorageWarning(null)}
+              className="min-h-[36px] px-3 rounded-lg border border-ss-warning-border bg-ss-surface text-ss-ink text-xs font-semibold hover:bg-ss-hover shrink-0"
+            >
+              Dismiss
             </button>
           </div>
         </div>
@@ -2236,21 +2398,30 @@ export default function App() {
               aria-label="Sign language pack"
               className="inline-flex p-0.5 rounded-lg border border-ss-border bg-ss-subtle"
             >
-              {(['ASL', 'ISL'] as const).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => setSettings((prev) => ({ ...prev, language: code }))}
-                  aria-pressed={settings.language === code}
-                  className={`min-h-[44px] min-w-[44px] px-3 rounded-md text-xs font-bold transition-colors whitespace-nowrap ${
-                    settings.language === code
-                      ? 'bg-ss-accent text-ss-on-accent'
-                      : 'text-ss-ink-muted hover:text-ss-ink'
-                  }`}
-                >
-                  {code}
-                </button>
-              ))}
+              {(['ASL', 'ISL'] as const).map((code) => {
+                const islReviewOnly =
+                  code === 'ISL' && bundledDynamicLoadAttempted && !islDynamicModelAvailable;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setSettings((prev) => ({ ...prev, language: code }))}
+                    aria-pressed={settings.language === code}
+                    title={
+                      islReviewOnly
+                        ? 'ISL: vocabulary and review only (recognition unavailable)'
+                        : undefined
+                    }
+                    className={`min-h-[44px] min-w-[44px] px-3 rounded-md text-xs font-bold transition-colors whitespace-nowrap ${
+                      settings.language === code
+                        ? 'bg-ss-accent text-ss-on-accent'
+                        : 'text-ss-ink-muted hover:text-ss-ink'
+                    }`}
+                  >
+                    {islReviewOnly ? 'ISL (review only)' : code}
+                  </button>
+                );
+              })}
             </div>
             <span className="font-semibold text-ss-ink">
               {activePack.shortName} Pack
@@ -2302,7 +2473,11 @@ export default function App() {
                 {isAslModelMissing && (
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 )}
-                <span>{activeStatusBadge.badgeText}</span>
+                <span>
+                  {!bundledStaticLoadAttemptedByLang[settings.language] && !bundledModelMeta
+                    ? 'Loading bundled model...'
+                    : activeStatusBadge.badgeText}
+                </span>
               </span>
             )}
             <span
@@ -2417,13 +2592,29 @@ export default function App() {
               className="mb-3 sm:mb-4 rounded-xl border border-ss-accent-border bg-ss-accent-subtle px-3.5 sm:px-4 py-2 text-xs text-ss-ink flex flex-wrap items-center justify-between gap-2"
             >
               <span className="font-medium">{classifierUiState.overrideNotice}</span>
-              <button
-                type="button"
-                onClick={() => setShowSettings(true)}
-                className="underline font-semibold text-ss-accent-text hover:opacity-80 whitespace-nowrap"
-              >
-                Manage in Settings
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  data-testid="use-bundled-model-btn"
+                  onClick={() =>
+                    setSettings((prev) => ({
+                      ...prev,
+                      useCustomModels: false,
+                      personalCalibrationEnabled: false,
+                    }))
+                  }
+                  className="min-h-[36px] px-3 rounded-lg bg-ss-accent text-ss-on-accent font-semibold hover:bg-ss-accent-hover whitespace-nowrap transition-colors"
+                >
+                  Use the bundled model
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowSettings(true)}
+                  className="underline font-semibold text-ss-accent-text hover:opacity-80 whitespace-nowrap"
+                >
+                  Manage in Settings
+                </button>
+              </div>
             </section>
           )}
 
@@ -2600,18 +2791,22 @@ export default function App() {
                 autoSpeak={settings.speech.autoSpeak}
                 isSpeaking={isSpeaking}
                 speechSupported={speechSupported}
+                speechUnlocked={speechUnlocked}
+                voicesAvailable={voices.length > 0}
                 onAcceptSuggestion={handleAcceptSuggestion}
                 onAddSpace={handleAddSpace}
                 onDelete={handleDelete}
                 onClear={handleClear}
                 onSpeak={() => handleSpeak(transcript)}
                 onStopSpeak={handleStopSpeak}
-                onToggleAutoSpeak={() =>
+                onEnableVoice={handleEnableVoice}
+                onToggleAutoSpeak={() => {
+                  handleEnableVoice();
                   setSettings((prev) => ({
                     ...prev,
                     speech: { ...prev.speech, autoSpeak: !prev.speech.autoSpeak },
-                  }))
-                }
+                  }));
+                }}
                 onOpenFullscreen={() => setFullscreenText(transcript)}
                 onQuickWord={handleQuickWord}
               />
@@ -2760,12 +2955,20 @@ export default function App() {
             Privacy: All camera processing and model training stay on your device. No video or
             images are uploaded or stored.
           </p>
-          <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              data-testid="mobile-privacy-btn"
+              onClick={() => setShowPrivacy(true)}
+              className="min-h-[44px] px-2 -ml-2 -mb-1.5 inline-flex items-center font-semibold text-ss-accent-text hover:underline"
+            >
+              Privacy &amp; On-Device Data
+            </button>
             <button
               type="button"
               data-testid="mobile-credits-btn"
               onClick={() => setShowCredits(true)}
-              className="min-h-[44px] px-2 -ml-2 -mb-1.5 inline-flex items-center font-semibold text-ss-accent-text hover:underline"
+              className="min-h-[44px] px-2 -mb-1.5 inline-flex items-center font-semibold text-ss-accent-text hover:underline"
             >
               Credits &amp; Data Sources
             </button>
@@ -2780,6 +2983,14 @@ export default function App() {
             Privacy: All camera processing and model training stay on your device. No video or images are uploaded or stored.
           </span>
           <div className="flex items-center gap-4">
+            <button
+              type="button"
+              data-testid="footer-privacy-btn"
+              onClick={() => setShowPrivacy(true)}
+              className="min-h-[44px] px-2 -my-2 inline-flex items-center font-semibold text-ss-accent-text hover:underline"
+            >
+              Privacy
+            </button>
             <button
               type="button"
               data-testid="footer-credits-btn"
@@ -2837,6 +3048,7 @@ export default function App() {
           settings={settings}
           voices={voices}
           speechSupported={speechSupported}
+          speechUnlocked={speechUnlocked}
           bundledModelMeta={bundledModelMeta}
           bundledModelEval={bundledModelEval}
           aslBundledModelMeta={bundledMetaByLang.ASL}
@@ -2848,15 +3060,27 @@ export default function App() {
           personalCalibrationMeta={personalCalibrationMeta}
           personalCalibrationCompatibility={personalCalibrationCompatibility}
           islStaticModelAvailable={islStaticModelAvailable}
+          islDynamicModelAvailable={islDynamicModelAvailable}
           onUpdate={setSettings}
           onTestVoice={() => handleSpeak('Hello, SignSpeak audio is ready.')}
+          onEnableVoice={handleEnableVoice}
           onOpenCredits={() => setShowCredits(true)}
+          onOpenPrivacy={() => setShowPrivacy(true)}
+          onLocalDataChanged={handleLocalDataChanged}
           onClose={() => setShowSettings(false)}
         />
       )}
 
       {/* Credits & Data Sources Modal */}
       {showCredits && <CreditsModal onClose={() => setShowCredits(false)} />}
+
+      {/* Plain-Language Privacy Modal */}
+      {showPrivacy && (
+        <PrivacyModal
+          onClose={() => setShowPrivacy(false)}
+          onOpenManageData={() => setShowSettings(true)}
+        />
+      )}
 
       <OfflineIndicator />
     </div>

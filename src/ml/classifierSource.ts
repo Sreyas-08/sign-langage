@@ -8,6 +8,7 @@ export interface ActiveClassifierStateInput {
   bundledStaticMeta: Pick<BundledModelMetadata, 'version'> | null;
   bundledStaticLoadAttempted: boolean;
   bundledStaticLoadError?: string | null;
+  bundledStaticHashMismatch?: boolean;
   bundledDynamicMeta: Pick<BundledModelMetadata, 'version'> | null;
   bundledDynamicHashVerified: boolean;
   useCustomModels: boolean;
@@ -79,6 +80,7 @@ export function resolveActiveClassifierState(
     bundledStaticMeta,
     bundledStaticLoadAttempted,
     bundledStaticLoadError = null,
+    bundledStaticHashMismatch = false,
     bundledDynamicMeta,
     bundledDynamicHashVerified,
     useCustomModels,
@@ -136,15 +138,22 @@ export function resolveActiveClassifierState(
   const bundledLoadFailed =
     language === 'ASL' && bundledStaticLoadAttempted && !bundledStaticMeta;
 
-  // Show the unreliable/missing banner whenever geometric fallback actually produces letters
-  // OR whenever the bundled ASL model failed to load (even if a Teach model exists).
+  // Show the unreliable/missing banner on load failure, hash mismatch, predict failure,
+  // OR whenever geometric fallback actually produces letters.
   const showMissingModelBanner =
-    language === 'ASL' && (bundledLoadFailed || isFallbackProducingLetters);
+    language === 'ASL' &&
+    (bundledLoadFailed ||
+      bundledStaticHashMismatch ||
+      Boolean(lastPredictError) ||
+      isFallbackProducingLetters);
 
   let missingModelBannerDetail: string | null = null;
   if (showMissingModelBanner) {
     if (lastPredictError) {
       missingModelBannerDetail = `Bundled model error (${lastPredictError}), so basic geometric fallback rules are running instead.`;
+    } else if (bundledStaticHashMismatch) {
+      missingModelBannerDetail =
+        'The bundled ASL model failed its integrity check (SHA-256 hash mismatch), so basic geometric fallback rules are running instead.';
     } else if (bundledLoadFailed) {
       missingModelBannerDetail = bundledStaticLoadError
         ? `The bundled ASL model could not be loaded (${bundledStaticLoadError}), so basic geometric fallback rules are running instead.`
