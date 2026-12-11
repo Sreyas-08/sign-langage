@@ -31,6 +31,7 @@ import {
 import { ISL_UNREVIEWED_TAG, isIslOutputUnreviewed } from '../ml/islVocabulary';
 import {
   SELF_TEST_DISCLAIMER,
+  SELF_TEST_WEAK_LETTERS_DISCLAIMER,
   SelfTestAttemptRecord,
   SelfTestPrompt,
   SelfTestRun,
@@ -43,6 +44,7 @@ import {
   loadSelfTestRuns,
   saveSelfTestRun,
   summarizeSelfTestRun,
+  summarizeWeakLettersForSelfTest,
 } from '../ml/selfTest';
 import { Stage1VerificationStatus } from '../ml/abComparison';
 import { AbComparisonPanel, LiveSmootherSnapshot } from './AbComparisonPanel';
@@ -371,6 +373,14 @@ export const SelfTestMode: React.FC<SelfTestModeProps> = ({
 
   const summaryData = useMemo(
     () => (activeSummaryRun ? summarizeSelfTestRun(activeSummaryRun.attempts) : null),
+    [activeSummaryRun],
+  );
+
+  const weakLettersSummary = useMemo(
+    () =>
+      activeSummaryRun && activeSummaryRun.language === 'ASL'
+        ? summarizeWeakLettersForSelfTest(activeSummaryRun.attempts)
+        : null,
     [activeSummaryRun],
   );
 
@@ -993,6 +1003,78 @@ export const SelfTestMode: React.FC<SelfTestModeProps> = ({
                   </ul>
                 )}
               </div>
+
+              {/* Known Weak ASL Letters Table */}
+              {weakLettersSummary && (
+                <div className="space-y-1.5" data-testid="self-test-weak-letters-section">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-ss-ink-muted">
+                      Known Weak Letters (A, T, S, N, M, X, Q, P, R, D)
+                    </h3>
+                    <span className="text-[11px] font-medium text-ss-warning-text">
+                      {SELF_TEST_WEAK_LETTERS_DISCLAIMER}
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto rounded-xl border border-ss-border bg-ss-subtle">
+                    <table
+                      data-testid="self-test-weak-letters-table"
+                      className="w-full text-left text-xs border-collapse"
+                    >
+                      <caption className="sr-only">
+                        Known weak ASL letters summary — {SELF_TEST_WEAK_LETTERS_DISCLAIMER}
+                      </caption>
+                      <thead>
+                        <tr className="border-b border-ss-border text-[11px] uppercase tracking-wide text-ss-ink-muted">
+                          <th scope="col" className="px-3 py-2 font-semibold">
+                            Letter
+                          </th>
+                          <th scope="col" className="px-3 py-2 font-semibold">
+                            Attempts
+                          </th>
+                          <th scope="col" className="px-3 py-2 font-semibold">
+                            Personal Hit Rate
+                          </th>
+                          <th scope="col" className="px-3 py-2 font-semibold">
+                            Confusions
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-ss-border font-mono tabular-nums">
+                        {weakLettersSummary.map((row) => (
+                          <tr key={row.letter}>
+                            <td className="px-3 py-1.5 font-bold text-ss-ink">{row.letter}</td>
+                            <td className="px-3 py-1.5 text-ss-ink-secondary">{row.attempts}</td>
+                            <td className="px-3 py-1.5">
+                              {row.hitRate === null ? (
+                                <span className="text-ss-ink-muted">Not tested</span>
+                              ) : (
+                                <span
+                                  className={
+                                    row.hitRate >= 0.67
+                                      ? 'text-ss-success-text font-semibold'
+                                      : 'text-ss-warning-text font-semibold'
+                                  }
+                                >
+                                  {Math.round(row.hitRate * 100)}% ({row.hits}/{row.attempts})
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3 py-1.5 font-sans text-ss-ink-secondary">
+                              {row.attempts === 0
+                                ? '—'
+                                : row.confusions.length === 0
+                                  ? 'None'
+                                  : row.confusions
+                                      .map((c) => `${c.predictedLabel} (${c.count})`)
+                                      .join(', ')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
 
               {/* Per-Sign Hit Rate */}
               <div className="space-y-1.5">

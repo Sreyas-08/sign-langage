@@ -692,7 +692,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="w-full"
                 />
                 <p className="text-[11px] text-ss-ink-muted mt-0.5">
-                  Pauses commits and shows “Adjusting, hold steady” while your hand moves.
+                  Pauses commits and shows “Adjusting, hold steady” only when your hand keeps moving
+                  faster than this speed.
+                </p>
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs font-semibold text-ss-ink-muted mb-1">
+                  <label htmlFor="velocity-spike-tolerance-range">Jitter spike tolerance</label>
+                  <span className="font-mono tabular-nums">
+                    {settings.velocitySpikeToleranceMs} ms
+                  </span>
+                </div>
+                <input
+                  id="velocity-spike-tolerance-range"
+                  data-testid="velocity-spike-tolerance-range"
+                  type="range"
+                  min="0"
+                  max="400"
+                  step="20"
+                  value={settings.velocitySpikeToleranceMs}
+                  onChange={(e) =>
+                    updateRecognitionTuning({
+                      velocitySpikeToleranceMs: parseInt(e.target.value, 10),
+                    })
+                  }
+                  className="w-full"
+                />
+                <p className="text-[11px] text-ss-ink-muted mt-0.5">
+                  Ignores brief 1–2 frame camera jitter spikes so your hold timer does not reset.
+                  Real movement lasting longer than this (at least {settings.velocitySpikeMinFrames}{' '}
+                  frames) or raising recent median speed still resets the hold.
                 </p>
               </div>
 

@@ -270,6 +270,7 @@ export interface DebugMetrics {
   windowCapacity: number;
   windowReady: boolean;
   source: RecognitionSource;
+  predictError?: string | null;
   performanceMode: PerformanceMode;
   bundledModelVersion: string | null;
 }
@@ -291,6 +292,9 @@ export interface AppSettings {
   holdDurationMs: number;
   topOneAgreementFraction: number;
   holdVelocityThreshold: number;
+  velocitySpikeToleranceMs: number;
+  velocitySpikeMinFrames: number;
+  velocityMedianWindowSize: number;
   confusableHoldMultiplier: number;
   confusableMarginThreshold: number;
   repeatExitVelocityThreshold: number;
@@ -378,7 +382,7 @@ export const SIGN_LANGUAGE_PACKS: Record<SignLanguageCode, SignLanguagePack> = {
     name: 'American Sign Language (ASL)',
     shortName: 'ASL',
     description:
-      'Experimental real-data static TF.js model (v4.0.0, pad50_fallback, geom-v1 164 features, 24 static letters) + experimental motion rules for J, Z, and basic words.',
+      'Experimental real-data static TF.js model (v5.0.0, isotropic 1:1, geom-v1 164 features, 24 static letters) + experimental motion rules for J, Z, and basic words.',
     handsRequired: '1-hand',
     builtInLetters: [...ASL_LETTERS],
     builtInWords: [...BASIC_WORDS],
@@ -406,6 +410,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   holdDurationMs: 700,
   topOneAgreementFraction: 0.75,
   holdVelocityThreshold: 0.9,
+  velocitySpikeToleranceMs: 200,
+  velocitySpikeMinFrames: 3,
+  velocityMedianWindowSize: 5,
   confusableHoldMultiplier: 1.5,
   confusableMarginThreshold: 0.18,
   repeatExitVelocityThreshold: 1.15,

@@ -52,6 +52,9 @@ interface CameraStageProps {
   errorInfo: CameraErrorInfo | null;
   candidateLabel: string | null;
   candidateConfidence: number;
+  activeClassifierLabel?: string;
+  isFallbackClassifier?: boolean;
+  islUnavailableMessage?: string | null;
   rankedCandidateChips: CandidateChipWithWordHint[];
   candidateChipReason: CandidateChipReason;
   candidateGroupName: string | null;
@@ -111,6 +114,9 @@ export const CameraStage: React.FC<CameraStageProps> = ({
   errorInfo,
   candidateLabel,
   candidateConfidence,
+  activeClassifierLabel,
+  isFallbackClassifier = false,
+  islUnavailableMessage = null,
   rankedCandidateChips,
   candidateChipReason,
   candidateGroupName,
@@ -515,28 +521,42 @@ export const CameraStage: React.FC<CameraStageProps> = ({
               <div className="flex items-end justify-between gap-4">
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-ss-camera-muted">
-                    {isAdjusting
-                      ? 'Adjusting, hold steady'
-                      : candidateLabel
-                        ? candidateChipReason === 'confusable-margin'
-                          ? 'Close handshape — hold steady or tap below'
-                          : candidateChipReason === 'low-agreement'
-                            ? 'Mixed frames — hold steady or tap below'
-                            : rankedCandidateChips.length > 0
-                              ? 'Uncertain — tap a candidate below'
-                              : 'Detected Sign'
-                        : 'Show hand in frame'}
+                    {islUnavailableMessage
+                      ? islUnavailableMessage
+                      : isAdjusting
+                        ? 'Adjusting, hold steady'
+                        : candidateLabel
+                          ? candidateChipReason === 'confusable-margin'
+                            ? 'Close handshape — hold steady or tap below'
+                            : candidateChipReason === 'low-agreement'
+                              ? 'Mixed frames — hold steady or tap below'
+                              : rankedCandidateChips.length > 0
+                                ? 'Uncertain — tap a candidate below'
+                                : 'Detected Sign'
+                          : 'Show hand in frame'}
                   </p>
                   <div className="flex flex-wrap items-baseline gap-2 mt-0.5">
                     <span
                       data-testid="live-candidate-label"
                       className="text-2xl sm:text-3xl font-extrabold text-ss-camera-ink tracking-tight"
                     >
-                      {candidateLabel ?? '—'}
+                      {islUnavailableMessage ? '—' : (candidateLabel ?? '—')}
                     </span>
-                    {candidateLabel && (
+                    {!islUnavailableMessage && candidateLabel && (
                       <span className="font-mono text-sm font-medium text-ss-camera-accent tabular-nums">
                         {Math.round(candidateConfidence * 100)}%
+                      </span>
+                    )}
+                    {activeClassifierLabel && !islUnavailableMessage && (
+                      <span
+                        data-testid="live-classifier-source"
+                        className={`text-[11px] font-semibold px-1.5 py-0.5 rounded border ${
+                          isFallbackClassifier
+                            ? 'text-ss-camera-error border-ss-camera-error/70 bg-ss-camera-error-bg'
+                            : 'text-ss-camera-muted border-ss-camera-border bg-ss-camera-panel'
+                        }`}
+                      >
+                        {activeClassifierLabel}
                       </span>
                     )}
                     {showIslUnreviewedCandidate && (

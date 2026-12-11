@@ -3,13 +3,22 @@
   "note": "Read-only lookup table mapping bundled models (by id, version, and SHA-256 hash) to the frame aspect ratio seen during training, without modifying any bundled model metadata or evaluation.json.",
   "models": [
     {
+      "modelId": "isl-dynamic-v2",
+      "version": "2.0.0",
+      "hash": "d11ccdbbe888e8ecfb6762fe49d6863be22d0ffeb3f263dc51b8ec47aea8e96a",
+      "trainingFrameAspectRatio": 1.7777777777777777,
+      "aspectRatioLabel": "16:9",
+      "strategy": "reproject-to-training-aspect",
+      "provenance": "Trained on INCLUDE-50 (Zenodo 4010759 / danielelvs/include50_mediapipe, 7 signers, 958 clips: 689 train / 77 val / 192 test), whose source videos were 1920x1080 (16:9) extracted without aspect-ratio correction. Live landmarks are converted to isotropic 1:1 and then re-expressed in 16:9 coordinates before normalization so 1:1, 4:3, 16:9, and 9:16 cameras produce identical 126-dim features matching training."
+    },
+    {
       "modelId": "isl-dynamic-v1",
       "version": "1.0.0",
       "hash": "cd2305745846abcc0ddf605bf190154f40687173bd840381f55c4cf1e6b84bd8",
       "trainingFrameAspectRatio": 1.7777777777777777,
       "aspectRatioLabel": "16:9",
       "strategy": "reproject-to-training-aspect",
-      "provenance": "Trained on INCLUDE-50 (Zenodo 4010759 / danielelvs/include50_mediapipe, 7 signers, 958 clips), whose source videos were 1920x1080 (16:9) extracted without aspect-ratio correction. Live landmarks are converted to isotropic 1:1 and then re-expressed in 16:9 coordinates before normalization so 1:1, 4:3, 16:9, and 9:16 cameras produce identical 126-dim features matching training."
+      "provenance": "RETIRED historical record (replaced by isl-dynamic-v2 after v1 binary weights were lost). Originally trained on INCLUDE-50 1920x1080 (16:9) uncorrected MediaPipe hand landmarks."
     },
     {
       "modelId": "asl-static-v5",

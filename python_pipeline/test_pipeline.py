@@ -760,8 +760,57 @@ class TestAslStaticV5Pipeline(unittest.TestCase):
         )
 
 
+class TestIslDynamicV2Pipeline(unittest.TestCase):
+    def test_bundled_isl_dynamic_v2_hash_guardrails_and_vocab_parity(self) -> None:
+        repo_root = Path(__file__).resolve().parent.parent
+        v2_dir = repo_root / "public" / "models" / "isl-dynamic-v2"
+        self.assertTrue((v2_dir / "model.json").exists())
+        self.assertTrue((v2_dir / "weights.bin").exists())
+        self.assertTrue((v2_dir / "metadata.json").exists())
+        self.assertTrue((v2_dir / "evaluation.json").exists())
+
+        computed_hash = compute_tfjs_model_content_hash(v2_dir)
+        meta_text = (v2_dir / "metadata.json").read_text(encoding="utf-8")
+        eval_text = (v2_dir / "evaluation.json").read_text(encoding="utf-8")
+        meta = json.loads(meta_text)
+        ev = json.loads(eval_text)
+
+        self.assertEqual(meta["version"], "2.0.0")
+        self.assertEqual(meta["mode"], "dynamic")
+        self.assertEqual(meta["sequenceLength"], 30)
+        self.assertEqual(meta["inputDim"], 126)
+        self.assertEqual(meta["contentHash"], computed_hash)
+        self.assertEqual(meta["modelContentHash"], computed_hash)
+        self.assertEqual(ev["modelVersion"], "2.0.0")
+        self.assertEqual(ev["modelContentHash"], computed_hash)
+        self.assertFalse(ev["heldOutBySigner"])
+        self.assertFalse(ev["testSetPreviouslyInspected"])
+        self.assertEqual(ev["dataLimitationLabel"], "small-public-dataset")
+        self.assertEqual(ev["dataset"]["license"], "CC-BY-4.0")
+        self.assertEqual(ev["dataset"]["documentedSigners"], 7)
+        self.assertEqual(ev["aspectHandling"]["aspectRatioLabel"], "16:9")
+        self.assertEqual(meta["aspectRatioLabel"], "16:9")
+        self.assertNotRegex(meta_text.lower(), r"\bofficial\b")
+        self.assertNotRegex(eval_text.lower(), r"\bofficial\b")
+
+        vocab_path = repo_root / "src" / "config" / "islVocabulary.json"
+        vocab = json.loads(vocab_path.read_text(encoding="utf-8"))
+        supported = sorted(e["english"] for e in vocab["entries"] if e.get("hasModelSupport"))
+        self.assertEqual(len(meta["labels"]), 50)
+        self.assertEqual(sorted(meta["labels"]), supported)
+        self.assertEqual(sum(1 for e in vocab["entries"] if e.get("reviewStatus") == "reviewed"), 0)
+
+        # Historical v1 metadata/evaluation remain untouched and v1 weights are NOT fabricated
+        v1_dir = repo_root / "public" / "models" / "isl-dynamic-v1"
+        self.assertTrue((v1_dir / "metadata.json").exists())
+        self.assertTrue((v1_dir / "evaluation.json").exists())
+        self.assertFalse((v1_dir / "model.json").exists())
+        self.assertFalse((v1_dir / "weights.bin").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
+
 
 
 

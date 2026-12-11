@@ -11,6 +11,9 @@
       "averagedConfidenceThreshold": 0.64,
       "topOneAgreementFraction": 0.7,
       "holdVelocityThreshold": 1.2,
+      "velocitySpikeToleranceMs": 160,
+      "velocitySpikeMinFrames": 3,
+      "velocityMedianWindowSize": 5,
       "confusableHoldMultiplier": 1.4,
       "confusableMarginThreshold": 0.15
     },
@@ -24,6 +27,9 @@
       "averagedConfidenceThreshold": 0.68,
       "topOneAgreementFraction": 0.75,
       "holdVelocityThreshold": 0.9,
+      "velocitySpikeToleranceMs": 200,
+      "velocitySpikeMinFrames": 3,
+      "velocityMedianWindowSize": 5,
       "confusableHoldMultiplier": 1.5,
       "confusableMarginThreshold": 0.18
     },
@@ -37,6 +43,9 @@
       "averagedConfidenceThreshold": 0.72,
       "topOneAgreementFraction": 0.8,
       "holdVelocityThreshold": 0.7,
+      "velocitySpikeToleranceMs": 220,
+      "velocitySpikeMinFrames": 3,
+      "velocityMedianWindowSize": 5,
       "confusableHoldMultiplier": 1.5,
       "confusableMarginThreshold": 0.2
     }

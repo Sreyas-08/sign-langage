@@ -161,7 +161,7 @@ export function validateIslVocabularyConfig(
     if (modelLabelSet && e.hasModelSupport === true && isNonEmptyString(e.english)) {
       if (!modelLabelSet.has(e.english.trim().toLowerCase())) {
         errors.push(
-          `${prefix} ("${e.english}") sets hasModelSupport: true, but is not in bundled isl-dynamic-v1 model labels.`,
+          `${prefix} ("${e.english}") sets hasModelSupport: true, but is not in bundled isl-dynamic-v2 model labels.`,
         );
       }
     }
@@ -171,7 +171,7 @@ export function validateIslVocabularyConfig(
     for (const modelLabel of bundledModelLabels ?? []) {
       if (!supportedEntriesLower.has(modelLabel.trim().toLowerCase())) {
         errors.push(
-          `Bundled isl-dynamic-v1 label "${modelLabel}" is missing or has hasModelSupport: false in islVocabulary.json.`,
+          `Bundled isl-dynamic-v2 label "${modelLabel}" is missing or has hasModelSupport: false in islVocabulary.json.`,
         );
       }
     }

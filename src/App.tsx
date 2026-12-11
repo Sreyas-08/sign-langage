@@ -37,6 +37,10 @@ import {
   rankCandidateChipsByVocabulary,
 } from './ml/autocomplete';
 import {
+  formatClassifierSourceLabel,
+  resolveActiveClassifierState,
+} from './ml/classifierSource';
+import {
   CandidateChipReason,
   applyYOverAMarginRule,
   evaluateCandidateChips,
@@ -258,6 +262,9 @@ export default function App() {
       holdDurationMs: settings.holdDurationMs,
       topOneAgreementFraction: settings.topOneAgreementFraction,
       holdVelocityThreshold: settings.holdVelocityThreshold,
+      velocitySpikeToleranceMs: settings.velocitySpikeToleranceMs,
+      velocitySpikeMinFrames: settings.velocitySpikeMinFrames,
+      velocityMedianWindowSize: settings.velocityMedianWindowSize,
       confusableHoldMultiplier: settings.confusableHoldMultiplier,
       confusableMarginThreshold: settings.confusableMarginThreshold,
       requirePoseExitForRepeat: true,
@@ -284,6 +291,8 @@ export default function App() {
   const abCommitSeqRef = useRef<number>(0);
   const abLastCommittedLabelRef = useRef<string | null>(null);
   const islStaticAvailableRef = useRef<boolean>(false);
+  const islDynamicAvailableRef = useRef<boolean>(false);
+  const lastPredictErrorRef = useRef<string | null>(null);
   const transcriptRef = useRef<TranscriptBuilder>(new TranscriptBuilder());
   const latestHandsRef = useRef<Landmark3D[][]>([]);
   const latestRawHandsRef = useRef<Landmark3D[][]>([]);
@@ -334,6 +343,13 @@ export default function App() {
     ASL: verifyModelEvaluation({ metadata: null, loadedModelHash: null, manifest: null }),
     ISL: verifyModelEvaluation({ metadata: null, loadedModelHash: null, manifest: null }),
   }));
+  const [bundledStaticLoadAttemptedByLang, setBundledStaticLoadAttemptedByLang] = useState<
+    Record<SignLanguageCode, boolean>
+  >({ ASL: false, ISL: false });
+  const [bundledStaticLoadErrorByLang, setBundledStaticLoadErrorByLang] = useState<
+    Record<SignLanguageCode, string | null>
+  >({ ASL: null, ISL: null });
+  const [bundledPredictError, setBundledPredictError] = useState<string | null>(null);
   const [localSignerId, setLocalSignerId] = useState<string>(() => getOrCreateLocalSignerId());
   const localSignerIdRef = useRef<string>(localSignerId);
   localSignerIdRef.current = localSignerId;
@@ -431,6 +447,11 @@ export default function App() {
     [bundledEvalByLang.ISL, bundledMetaByLang.ISL],
   );
   islStaticAvailableRef.current = islStaticModelAvailable;
+  const islDynamicModelAvailable = useMemo(
+    () => Boolean(bundledDynMetaByLang.ISL && isModelHashVerified(bundledDynEvalByLang.ISL)),
+    [bundledDynEvalByLang.ISL, bundledDynMetaByLang.ISL],
+  );
+  islDynamicAvailableRef.current = islDynamicModelAvailable;
   const aslStage1Status: Stage1VerificationStatus = useMemo(
     () => ({
       aslStaticHashVerified: Boolean(
@@ -510,6 +531,9 @@ export default function App() {
       holdDurationMs: settings.holdDurationMs,
       topOneAgreementFraction: settings.topOneAgreementFraction,
       holdVelocityThreshold: settings.holdVelocityThreshold,
+      velocitySpikeToleranceMs: settings.velocitySpikeToleranceMs,
+      velocitySpikeMinFrames: settings.velocitySpikeMinFrames,
+      velocityMedianWindowSize: settings.velocityMedianWindowSize,
       confusableHoldMultiplier: settings.confusableHoldMultiplier,
       confusableMarginThreshold: settings.confusableMarginThreshold,
       requirePoseExitForRepeat: true,
@@ -611,18 +635,22 @@ export default function App() {
     customEngineRef.current = engine;
 
     for (const lang of ['ASL', 'ISL'] as const) {
-      void engine.loadBundledStaticModel(undefined, lang).then(({ metadata, evaluation }) => {
-        setBundledMetaByLang((prev) => ({ ...prev, [lang]: metadata }));
-        setBundledEvalByLang((prev) => ({ ...prev, [lang]: evaluation }));
-        if (lang === 'ASL') {
-          void engine
-            .restorePersonalCalibration()
-            .then(({ metadata: calMeta, compatibility }) => {
-              setPersonalCalibrationMeta(calMeta);
-              setPersonalCalibrationCompatibility(compatibility);
-            });
-        }
-      });
+      void engine
+        .loadBundledStaticModel(undefined, lang)
+        .then(({ metadata, evaluation, loadError }) => {
+          setBundledMetaByLang((prev) => ({ ...prev, [lang]: metadata }));
+          setBundledEvalByLang((prev) => ({ ...prev, [lang]: evaluation }));
+          setBundledStaticLoadAttemptedByLang((prev) => ({ ...prev, [lang]: true }));
+          setBundledStaticLoadErrorByLang((prev) => ({ ...prev, [lang]: loadError ?? null }));
+          if (lang === 'ASL') {
+            void engine
+              .restorePersonalCalibration()
+              .then(({ metadata: calMeta, compatibility }) => {
+                setPersonalCalibrationMeta(calMeta);
+                setPersonalCalibrationCompatibility(compatibility);
+              });
+          }
+        });
 
       if (lang === 'ISL') {
         void engine.loadBundledDynamicModel(undefined, lang).then(({ metadata, evaluation }) => {
@@ -1057,12 +1085,12 @@ export default function App() {
           handCount: processedHands.length,
           timestamp: now,
         });
-        // Stage 2.2 (Option B): For bundled ISL dynamic (isl-dynamic-v1), adapt live landmarks
+        // Stage 2.2 (Option B): For bundled ISL dynamic (isl-dynamic-v2), adapt live landmarks
         // through isotropic 1:1 into the model's known 16:9 training frame aspect ratio.
         const islDynMeta = customEngineRef.current?.getBundledDynamicMetadata('ISL');
         const islDynTargetAspect =
           getKnownTrainingAspectRatio({
-            modelId: 'isl-dynamic-v1',
+            modelId: 'isl-dynamic-v2',
             version: islDynMeta?.version,
             hash:
               customEngineRef.current?.getBundledDynamicContentHash('ISL') ??
@@ -1149,142 +1177,173 @@ export default function App() {
         // Inference Priority — skip when in Guide or Teach to dedicate frame budget to preview/capture
         if (activeTabRef.current !== 'guide' && activeTabRef.current !== 'teach') {
           const engine = customEngineRef.current;
+          let framePredictError: string | null = null;
 
           const effectiveIslFingerspelling =
             islStaticAvailableRef.current && s.enableExperimentalIslFingerspelling;
-
-          // 1. Evaluate static candidate first so we know when the user is holding a stable letter
-          let staticPred: RecognitionPrediction | null = null;
-          if (s.useCustomModels && engine?.getStaticSummary(s.language)) {
-            staticPred = engine.predictStatic(features, s.language);
-          }
-          if (
-            !staticPred &&
-            s.language === 'ASL' &&
-            s.personalCalibrationEnabled &&
-            engine?.isPersonalCalibrationActive()
-          ) {
-            staticPred = engine.predictPersonalCalibration(features);
-          }
-          if (
-            !staticPred &&
-            (s.language === 'ASL' || (cameraState === 'active' && effectiveIslFingerspelling)) &&
-            engine?.getBundledStaticMetadata(s.language)
-          ) {
-            staticPred = engine.predictBundledStatic(features, s.language);
-          }
-          if (!staticPred) {
-            const fallbackPred = classifyStaticSign(processedHands, s.language, {
-              recognitionMode: s.recognitionMode,
-              frameAspectRatio: staticFeatureAspectRatio,
-            });
-            if (
-              fallbackPred &&
-              (s.language === 'ASL' || fallbackPred.isWord || effectiveIslFingerspelling)
-            ) {
-              staticPred = fallbackPred;
-            }
-          }
-
-          // Apply Y-over-A margin rule for ASL static predictions
-          if (s.language === 'ASL' && staticPred) {
-            const marg = applyYOverAMarginRule(staticPred, s.yOverAMargin);
-            staticPred = marg.prediction;
-            marginRuleApplied = marg.applied;
-          }
-
-          if (
-            staticPred &&
-            !staticPred.isWord &&
-            staticPred.confidence >= s.confidenceThreshold &&
-            handVelocity <= s.holdVelocityThreshold
-          ) {
-            stableStaticStreakRef.current =
-              stableStaticStreakRef.current.label === staticPred.label
-                ? { label: staticPred.label, count: stableStaticStreakRef.current.count + 1 }
-                : { label: staticPred.label, count: 1 };
-          } else {
-            stableStaticStreakRef.current = { label: null, count: 0 };
-          }
-
-          // 2. Trained custom dynamic model (if user trained one)
-          if (
-            s.useCustomModels &&
-            s.enableDynamicSigns &&
-            engine?.getDynamicSummary(s.language) &&
-            windowBufferRef.current.size() >= 18 &&
-            motionEnergy > 0.008
-          ) {
-            const pred = engine.predictDynamic(
-              windowBufferRef.current.toFeatureMatrix(),
-              s.language,
-            );
-            if (pred && pred.confidence >= s.confidenceThreshold) {
-              rawPrediction = pred;
-            }
-          }
-
-          // 3. In ISL live camera mode, prioritize bundled 30-frame ISL word model ahead of static letters
-          //    (uses Option B 16:9-adapted landmark buffer and shares the same TemporalSmoother gates)
-          if (
-            !rawPrediction &&
-            cameraState === 'active' &&
+          const hasCustomIslStatic =
+            s.language === 'ISL' && s.useCustomModels && Boolean(engine?.getStaticSummary('ISL'));
+          const hasCustomIslDynamic =
+            s.language === 'ISL' && s.useCustomModels && Boolean(engine?.getDynamicSummary('ISL'));
+          const islRecognitionDisabled =
             s.language === 'ISL' &&
-            s.enableDynamicSigns &&
-            engine?.getBundledDynamicMetadata('ISL') &&
-            bundledDynamicWindowBufferRef.current.size() >= 18
-          ) {
-            const pred = engine.predictBundledDynamic(
-              bundledDynamicWindowBufferRef.current.toFeatureMatrix(),
-              'ISL',
-            );
+            !islDynamicAvailableRef.current &&
+            !hasCustomIslStatic &&
+            !hasCustomIslDynamic;
+
+          if (islRecognitionDisabled) {
+            // Bundled ISL word model files are missing or failed SHA-256 verification:
+            // disable ISL recognition instead of emitting geometric ISL guesses.
+            rawPrediction = null;
+            stableStaticStreakRef.current = { label: null, count: 0 };
+            lastPredictErrorRef.current = null;
+          } else {
+            // 1. Evaluate static candidate first so we know when the user is holding a stable letter
+            let staticPred: RecognitionPrediction | null = null;
+            if (s.useCustomModels && engine?.getStaticSummary(s.language)) {
+              staticPred = engine.predictStatic(features, s.language);
+            }
             if (
-              pred &&
-              (motionEnergy > 0.004
-                ? pred.confidence >= s.confidenceThreshold
-                : pred.confidence >= Math.max(0.8, s.confidenceThreshold))
+              !staticPred &&
+              s.language === 'ASL' &&
+              s.personalCalibrationEnabled &&
+              engine?.isPersonalCalibrationActive()
             ) {
-              rawPrediction = pred;
+              staticPred = engine.predictPersonalCalibration(features);
             }
-          }
-
-          // 4. Dynamic motion heuristics:
-          //    - In ASL 'letters' mode (default), word heuristics emit NOTHING; only J/Z motion heuristics run.
-          //    - In 'words' mode, stricter word heuristics run ONLY when static classifier is not holding a stable letter.
-          if (!rawPrediction && s.enableDynamicSigns && windowBufferRef.current.size() >= 18) {
-            const suppressWords =
-              s.language === 'ASL' && stableStaticStreakRef.current.count >= 4;
-            rawPrediction = classifyDynamicWindow(
-              windowBufferRef.current.getFrames(),
-              processedHands,
-              s.language,
-              {
-                recognitionMode: s.language === 'ASL' ? s.recognitionMode : 'words',
-                suppressWords,
+            if (
+              !staticPred &&
+              (s.language === 'ASL' || (cameraState === 'active' && effectiveIslFingerspelling)) &&
+              engine?.getBundledStaticMetadata(s.language)
+            ) {
+              staticPred = engine.predictBundledStatic(features, s.language);
+              const staticErr = engine.getLastBundledStaticPredictError(s.language);
+              if (staticErr) {
+                framePredictError = staticErr;
+              }
+            }
+            // Geometric fallback runs for ASL only; ISL never falls back to geometric guesses when missing models
+            if (!staticPred && s.language === 'ASL') {
+              const fallbackPred = classifyStaticSign(processedHands, s.language, {
+                recognitionMode: s.recognitionMode,
                 frameAspectRatio: staticFeatureAspectRatio,
-              },
-            );
-          }
-
-          // 5. Two-hand static Help check (Words mode only)
-          if (
-            !rawPrediction &&
-            s.language === 'ASL' &&
-            s.recognitionMode === 'words' &&
-            processedHands.length >= 2
-          ) {
-            const twoHandPred = classifyStaticSign(processedHands, s.language, {
-              recognitionMode: 'words',
-              frameAspectRatio,
-            });
-            if (twoHandPred && twoHandPred.label === 'Help') {
-              rawPrediction = twoHandPred;
+              });
+              if (fallbackPred) {
+                staticPred = fallbackPred;
+              }
             }
-          }
 
-          // 6. Default to static classifier output
-          if (!rawPrediction) {
-            rawPrediction = staticPred;
+            // Apply Y-over-A margin rule for ASL static predictions
+            if (s.language === 'ASL' && staticPred) {
+              const marg = applyYOverAMarginRule(staticPred, s.yOverAMargin);
+              staticPred = marg.prediction;
+              marginRuleApplied = marg.applied;
+            }
+
+            if (
+              staticPred &&
+              !staticPred.isWord &&
+              staticPred.confidence >= s.confidenceThreshold &&
+              handVelocity <= s.holdVelocityThreshold
+            ) {
+              stableStaticStreakRef.current =
+                stableStaticStreakRef.current.label === staticPred.label
+                  ? { label: staticPred.label, count: stableStaticStreakRef.current.count + 1 }
+                  : { label: staticPred.label, count: 1 };
+            } else {
+              stableStaticStreakRef.current = { label: null, count: 0 };
+            }
+
+            // 2. Trained custom dynamic model (if user trained one)
+            if (
+              s.useCustomModels &&
+              s.enableDynamicSigns &&
+              engine?.getDynamicSummary(s.language) &&
+              windowBufferRef.current.size() >= 18 &&
+              motionEnergy > 0.008
+            ) {
+              const pred = engine.predictDynamic(
+                windowBufferRef.current.toFeatureMatrix(),
+                s.language,
+              );
+              if (pred && pred.confidence >= s.confidenceThreshold) {
+                rawPrediction = pred;
+              }
+            }
+
+            // 3. In ISL live camera mode, prioritize bundled 30-frame ISL word model ahead of static letters
+            //    (only when files loaded AND SHA-256 verified against evaluation.json)
+            if (
+              !rawPrediction &&
+              cameraState === 'active' &&
+              s.language === 'ISL' &&
+              s.enableDynamicSigns &&
+              islDynamicAvailableRef.current &&
+              engine?.getBundledDynamicMetadata('ISL') &&
+              bundledDynamicWindowBufferRef.current.size() >= 18
+            ) {
+              const pred = engine.predictBundledDynamic(
+                bundledDynamicWindowBufferRef.current.toFeatureMatrix(),
+                'ISL',
+              );
+              const dynErr = engine.getLastBundledDynamicPredictError('ISL');
+              if (dynErr) {
+                framePredictError = framePredictError ?? dynErr;
+              }
+              if (
+                pred &&
+                (motionEnergy > 0.004
+                  ? pred.confidence >= s.confidenceThreshold
+                  : pred.confidence >= Math.max(0.8, s.confidenceThreshold))
+              ) {
+                rawPrediction = pred;
+              }
+            }
+
+            // 4. Dynamic motion heuristics (ASL only — ISL never uses geometric heuristics when model files are missing):
+            //    - In ASL 'letters' mode (default), word heuristics emit NOTHING; only J/Z motion heuristics run.
+            //    - In 'words' mode, stricter word heuristics run ONLY when static classifier is not holding a stable letter.
+            if (
+              !rawPrediction &&
+              s.language === 'ASL' &&
+              s.enableDynamicSigns &&
+              windowBufferRef.current.size() >= 18
+            ) {
+              const suppressWords = stableStaticStreakRef.current.count >= 4;
+              rawPrediction = classifyDynamicWindow(
+                windowBufferRef.current.getFrames(),
+                processedHands,
+                s.language,
+                {
+                  recognitionMode: s.recognitionMode,
+                  suppressWords,
+                  frameAspectRatio: staticFeatureAspectRatio,
+                },
+              );
+            }
+
+            // 5. Two-hand static Help check (ASL Words mode only)
+            if (
+              !rawPrediction &&
+              s.language === 'ASL' &&
+              s.recognitionMode === 'words' &&
+              processedHands.length >= 2
+            ) {
+              const twoHandPred = classifyStaticSign(processedHands, s.language, {
+                recognitionMode: 'words',
+                frameAspectRatio,
+              });
+              if (twoHandPred && twoHandPred.label === 'Help') {
+                rawPrediction = twoHandPred;
+              }
+            }
+
+            // 6. Default to static classifier output
+            if (!rawPrediction) {
+              rawPrediction = staticPred;
+            }
+
+            lastPredictErrorRef.current = framePredictError;
           }
         }
       } else {
@@ -1387,6 +1446,11 @@ export default function App() {
         const traceTop3 = rawPrediction?.topCandidates?.slice(0, 3) ?? (
           rawPrediction ? [{ label: rawPrediction.label, confidence: rawPrediction.confidence }] : []
         );
+        const traceBundledVer =
+          customEngineRef.current?.getBundledStaticMetadata(s.language)?.version ??
+          customEngineRef.current?.getBundledDynamicMetadata(s.language)?.version ??
+          null;
+        const traceSource = rawPrediction?.source ?? 'none';
         debugTraceRecorderRef.current.record({
           timestamp: now,
           handVelocity,
@@ -1399,6 +1463,9 @@ export default function App() {
           smoothedHands: processedHands,
           thumbGated,
           top3: traceTop3,
+          classifierSource: traceSource,
+          classifierSourceLabel: formatClassifierSourceLabel(traceSource, traceBundledVer),
+          predictError: lastPredictErrorRef.current,
           smootherOut: smoothed,
           emitted: traceEmission,
         });
@@ -1514,6 +1581,7 @@ export default function App() {
               ? 25.0
               : Math.min(60, 1000 / Math.max(16, inferenceMs + 16));
 
+        setBundledPredictError(lastPredictErrorRef.current);
         setDebugMetrics({
           fps: measuredFps,
           inferenceMs,
@@ -1544,6 +1612,7 @@ export default function App() {
           windowCapacity: windowBufferRef.current.getCapacity(),
           windowReady: windowBufferRef.current.size() >= 18,
           source: rawPrediction?.source ?? 'none',
+          predictError: lastPredictErrorRef.current,
           performanceMode: perfSnap.getMode(),
           bundledModelVersion:
             customEngineRef.current?.getBundledStaticMetadata(s.language)?.version ?? null,
@@ -1984,6 +2053,9 @@ export default function App() {
         holdDurationMs: s.holdDurationMs,
         topOneAgreementFraction: s.topOneAgreementFraction,
         holdVelocityThreshold: s.holdVelocityThreshold,
+        velocitySpikeToleranceMs: s.velocitySpikeToleranceMs,
+        velocitySpikeMinFrames: s.velocitySpikeMinFrames,
+        velocityMedianWindowSize: s.velocityMedianWindowSize,
         confusableHoldMultiplier: s.confusableHoldMultiplier,
         confusableMarginThreshold: s.confusableMarginThreshold,
         repeatExitVelocityThreshold: s.repeatExitVelocityThreshold,
@@ -2034,11 +2106,39 @@ export default function App() {
   );
   const isCalibrationActiveOnDevice =
     isCalibrationCompatibleOnDevice && settings.personalCalibrationEnabled;
-  const isAslModelMissing = Boolean(
-    settings.language === 'ASL' &&
-      !bundledModelMeta &&
-      !(staticModelSummary && settings.useCustomModels),
+  const classifierUiState = useMemo(
+    () =>
+      resolveActiveClassifierState({
+        language: settings.language,
+        bundledStaticMeta: bundledModelMeta,
+        bundledStaticLoadAttempted: bundledStaticLoadAttemptedByLang[settings.language],
+        bundledStaticLoadError: bundledStaticLoadErrorByLang[settings.language],
+        bundledDynamicMeta,
+        bundledDynamicHashVerified: islDynamicModelAvailable,
+        useCustomModels: settings.useCustomModels,
+        hasCustomStatic: Boolean(staticModelSummary),
+        hasCustomDynamic: Boolean(dynamicModelSummary),
+        personalCalibrationActive: isCalibrationActiveOnDevice,
+        lastPredictionSource: latestPrediction?.source ?? debugMetrics.source,
+        lastPredictError: bundledPredictError,
+      }),
+    [
+      bundledDynamicMeta,
+      bundledModelMeta,
+      bundledPredictError,
+      bundledStaticLoadAttemptedByLang,
+      bundledStaticLoadErrorByLang,
+      debugMetrics.source,
+      dynamicModelSummary,
+      isCalibrationActiveOnDevice,
+      islDynamicModelAvailable,
+      latestPrediction?.source,
+      settings.language,
+      settings.useCustomModels,
+      staticModelSummary,
+    ],
   );
+  const isAslModelMissing = classifierUiState.showMissingModelBanner;
 
   return (
     <div className="min-h-screen flex flex-col bg-ss-bg text-ss-ink">
@@ -2156,17 +2256,33 @@ export default function App() {
               {activePack.shortName} Pack
             </span>
             {settings.language === 'ISL' ? (
-              <span className="text-ss-warning-text font-semibold">
-                Experimental ·{' '}
-                {bundledDynamicMeta
-                  ? `${bundledDynamicMeta.labels.length} ISL words (INCLUDE-50, 7 signers)`
-                  : 'ISL heuristic preview'}
-                {!islStaticModelAvailable
-                  ? ' · Fingerspelling unavailable'
-                  : settings.enableExperimentalIslFingerspelling && bundledModelMeta
-                    ? ` + ${bundledModelMeta.labels.length} letters (experimental, very low accuracy)`
-                    : ' · Fingerspelling off by default'}{' '}
-                · Not independently evaluated
+              <span
+                data-testid="isl-model-status-badge"
+                className={
+                  classifierUiState.islWordRecognitionUnavailable
+                    ? 'inline-flex items-center gap-1 text-ss-error-text font-semibold'
+                    : 'text-ss-warning-text font-semibold'
+                }
+              >
+                {classifierUiState.islWordRecognitionUnavailable ? (
+                  <>
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{classifierUiState.islUnavailableMessage}</span>
+                  </>
+                ) : (
+                  <>
+                    Experimental ·{' '}
+                    {bundledDynamicMeta && islDynamicModelAvailable
+                      ? `${bundledDynamicMeta.labels.length} ISL words (INCLUDE-50, 7 signers)`
+                      : 'Personal ISL model'}
+                    {!islStaticModelAvailable
+                      ? ' · Fingerspelling unavailable'
+                      : settings.enableExperimentalIslFingerspelling && bundledModelMeta
+                        ? ` + ${bundledModelMeta.labels.length} letters (experimental, very low accuracy)`
+                        : ' · Fingerspelling off by default'}{' '}
+                    · Not independently evaluated
+                  </>
+                )}
               </span>
             ) : (
               <span
@@ -2189,12 +2305,34 @@ export default function App() {
                 <span>{activeStatusBadge.badgeText}</span>
               </span>
             )}
+            <span
+              data-testid="active-classifier-source"
+              className={
+                classifierUiState.isFallbackProducingLetters ||
+                classifierUiState.islWordRecognitionUnavailable
+                  ? 'text-ss-error-text font-semibold'
+                  : 'text-ss-ink font-semibold'
+              }
+            >
+              Classifier: {classifierUiState.activeSourceLabel}
+            </span>
+            {classifierUiState.predictError && (
+              <span
+                data-testid="bundled-predict-error"
+                className="inline-flex items-center gap-1 text-ss-error-text font-semibold"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Model error: {classifierUiState.predictError}</span>
+              </span>
+            )}
             <span>
               {dynamicModelSummary && settings.useCustomModels
                 ? `Personal ${settings.language} dynamic model`
-                : settings.language === 'ISL' && bundledDynamicMeta
+                : settings.language === 'ISL' && bundledDynamicMeta && islDynamicModelAvailable
                   ? 'Words prioritized (30-frame)'
-                  : 'J, Z and words: experimental'}
+                  : settings.language === 'ISL'
+                    ? 'Guide & Teach available'
+                    : 'J, Z and words: experimental'}
             </span>
             {isCalibrationCompatibleOnDevice && (
               <span className="inline-flex items-center gap-1.5">
@@ -2236,23 +2374,25 @@ export default function App() {
           </div>
         </div>
 
-        {/* Stage 0: Plain Missing-Model Warning Banner (never silently rely on geometric fallback) */}
+        {/* Stage 0 / Classifier Honesty: Plain Missing-Model or Geometric Fallback Warning Banner */}
         {activeTab === 'interpret' && isAslModelMissing && (
           <section
             role="alert"
             data-testid="missing-model-warning-banner"
-            aria-label="Recognition model missing warning"
+            aria-label="Recognition model missing or fallback active warning"
             className="mb-3 sm:mb-4 rounded-xl border border-ss-error-border bg-ss-error-bg px-3.5 sm:px-4 py-2.5 sm:py-3 text-xs text-ss-error-text flex flex-wrap items-center justify-between gap-2"
           >
             <div className="flex items-start gap-2.5 min-w-0">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <div className="space-y-0.5">
                 <p className="font-bold">
-                  The recognition model could not be loaded. Letters will be unreliable.
+                  {classifierUiState.isFallbackProducingLetters
+                    ? 'Geometric fallback (unreliable) is currently producing letters.'
+                    : 'The recognition model could not be loaded. Letters will be unreliable.'}
                 </p>
                 <p className="text-[11px] leading-snug opacity-90">
-                  The bundled ASL TF.js model (asl-static-v5) is missing from this build, so basic
-                  geometric fallback rules are running instead.
+                  {classifierUiState.missingModelBannerDetail ??
+                    'The bundled ASL TF.js model (asl-static-v5) is missing from this build, so basic geometric fallback rules are running instead.'}
                 </p>
               </div>
             </div>
@@ -2266,6 +2406,49 @@ export default function App() {
           </section>
         )}
 
+        {/* Gentle Override Notice when Teach model or Personal calibration overrides Bundled v5 */}
+        {activeTab === 'interpret' &&
+          !isAslModelMissing &&
+          classifierUiState.overrideNotice && (
+            <section
+              role="status"
+              data-testid="classifier-override-notice"
+              aria-label="Custom classifier override notice"
+              className="mb-3 sm:mb-4 rounded-xl border border-ss-accent-border bg-ss-accent-subtle px-3.5 sm:px-4 py-2 text-xs text-ss-ink flex flex-wrap items-center justify-between gap-2"
+            >
+              <span className="font-medium">{classifierUiState.overrideNotice}</span>
+              <button
+                type="button"
+                onClick={() => setShowSettings(true)}
+                className="underline font-semibold text-ss-accent-text hover:opacity-80 whitespace-nowrap"
+              >
+                Manage in Settings
+              </button>
+            </section>
+          )}
+
+        {/* ISL Missing-Model Notice (recognition disabled; Guide & vocabulary views still work) */}
+        {activeTab === 'interpret' &&
+          settings.language === 'ISL' &&
+          classifierUiState.islWordRecognitionUnavailable && (
+            <section
+              role="alert"
+              data-testid="isl-unavailable-banner"
+              aria-label="ISL word recognition unavailable"
+              className="mb-4 rounded-xl border border-ss-error-border bg-ss-error-bg px-4 py-3 text-xs text-ss-error-text space-y-1"
+            >
+              <div className="flex items-center gap-2 font-bold">
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{classifierUiState.islUnavailableMessage}</span>
+              </div>
+              <p className="text-[11px] leading-relaxed opacity-90">
+                Live ISL recognition is disabled so the app does not show geometric guesses. You can
+                still browse the ISL vocabulary list and review views in Guide, or train a personal
+                ISL model in Teach.
+              </p>
+            </section>
+          )}
+
         {/* ISL Experimental Notice & Limitations Banner (Interpret Workspace) */}
         {activeTab === 'interpret' && settings.language === 'ISL' && (
           <section
@@ -2278,7 +2461,11 @@ export default function App() {
                 Experimental ISL Pack · Not independently evaluated
               </div>
               <div className="font-medium">
-                Words: INCLUDE-50 (7 signers, not signer-held-out) · Static fingerspelling:{' '}
+                Words:{' '}
+                {islDynamicModelAvailable
+                  ? 'INCLUDE-50 (7 signers, not signer-held-out)'
+                  : 'Model files missing (disabled)'}{' '}
+                · Static fingerspelling:{' '}
                 {!islStaticModelAvailable
                   ? 'Model unavailable'
                   : settings.enableExperimentalIslFingerspelling
@@ -2341,6 +2528,9 @@ export default function App() {
                 errorInfo={errorInfo}
                 candidateLabel={candidateLabel}
                 candidateConfidence={candidateConfidence}
+                activeClassifierLabel={classifierUiState.liveSourceLabel}
+                isFallbackClassifier={classifierUiState.isFallbackProducingLetters}
+                islUnavailableMessage={classifierUiState.islUnavailableMessage}
                 rankedCandidateChips={rankedCandidateChips}
                 candidateChipReason={candidateChipReason}
                 candidateGroupName={candidateGroupName}

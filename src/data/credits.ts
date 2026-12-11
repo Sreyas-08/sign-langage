@@ -87,7 +87,7 @@ export const DATASET_CREDITS: ReadonlyArray<DatasetCreditEntry> = [
     license: 'CC-BY-4.0',
     licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
     usedFor:
-      'Bundled 50-word dynamic ISL 30-frame temporal model (public/models/isl-dynamic-v1/). Hand landmarks only; not signer-held-out because per-video signer IDs are not published.',
+      'Bundled 50-word dynamic ISL 30-frame temporal model (public/models/isl-dynamic-v2/; supersedes retired isl-dynamic-v1). Hand landmarks only; not signer-held-out because per-video signer IDs are not published.',
     signerCountNote: '7 documented signers (per-video signer IDs unpublished; not signer-held-out)',
     attributionText:
       'Sridhar, A., Ganesan, R. G., Kumar, P., & Khapra, M. M. (2020). "INCLUDE: A Large Scale Dataset for Indian Sign Language Recognition." Proceedings of the 28th ACM International Conference on Multimedia (ACM MM 2020), pp. 1366–1375. Dataset DOI: 10.5281/zenodo.4010759. Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0). Changes made: extracted 30-frame wrist-centered, palm-scaled MediaPipe hand landmarks to train an on-device TF.js classifier.',
@@ -133,7 +133,7 @@ export const DATASET_CREDITS: ReadonlyArray<DatasetCreditEntry> = [
       'Faculty of Disability Management and Special Education (FDMSE), Ramakrishna Mission Vivekananda Educational and Research Institute (RKMVERI), Coimbatore',
     sourceUrl: 'https://indiansignlanguage.org/',
     sourceLabel: 'indiansignlanguage.org',
-    license: 'Permission & licensing requested (vocabulary names only; no media included)',
+    license: 'Permission & licensing to be requested (vocabulary names only; no media included)',
     licenseUrl: 'https://indiansignlanguage.org/',
     usedFor:
       'Vocabulary reference only (English word names only, no media used) for the unreviewed starter ISL vocabulary list in src/config/islVocabulary.json. Vocabulary drawn from the Ramakrishna Mission ISL dictionary portal, not yet reviewed by an ISL signer.',
@@ -141,6 +141,6 @@ export const DATASET_CREDITS: ReadonlyArray<DatasetCreditEntry> = [
     attributionText:
       'Ramakrishna Mission Vivekananda Educational and Research Institute (RKMVERI, Coimbatore), Indian Sign Language Dictionary Portal (https://indiansignlanguage.org/). Referenced for English vocabulary word names only; no media or descriptions copied.',
     licenseNote:
-      'Permission and licensing have been requested from RKMVERI (indiansignlanguage.org). No images, videos, or sign descriptions from the portal are included in SignSpeak. This portal is an institutional vocabulary reference and is NOT the government ISLRTC dictionary.',
+      'Permission and licensing are to be requested from RKMVERI (indiansignlanguage.org). No images, videos, or sign descriptions from the portal are included in SignSpeak. This portal is an institutional vocabulary reference and is NOT the government ISLRTC dictionary.',
   },
 ];

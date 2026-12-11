@@ -13,6 +13,9 @@ export interface ReadingSpeedPresetConfig {
   averagedConfidenceThreshold: number;
   topOneAgreementFraction: number;
   holdVelocityThreshold: number;
+  velocitySpikeToleranceMs: number;
+  velocitySpikeMinFrames: number;
+  velocityMedianWindowSize: number;
   confusableHoldMultiplier: number;
   confusableMarginThreshold: number;
 }
@@ -55,6 +58,9 @@ export function applyReadingSpeedPreset(
     confidenceThreshold: preset.averagedConfidenceThreshold,
     topOneAgreementFraction: preset.topOneAgreementFraction,
     holdVelocityThreshold: preset.holdVelocityThreshold,
+    velocitySpikeToleranceMs: preset.velocitySpikeToleranceMs,
+    velocitySpikeMinFrames: preset.velocitySpikeMinFrames,
+    velocityMedianWindowSize: preset.velocityMedianWindowSize,
     confusableHoldMultiplier: preset.confusableHoldMultiplier,
     confusableMarginThreshold: preset.confusableMarginThreshold,
   };
@@ -74,16 +80,21 @@ export function detectReadingSpeedPreset(
     | 'holdVelocityThreshold'
     | 'confusableHoldMultiplier'
     | 'confusableMarginThreshold'
-  >,
+  > &
+    Partial<Pick<AppSettings, 'velocitySpikeToleranceMs'>>,
 ): ReadingSpeedPresetId {
   for (const id of READING_SPEED_PRESET_ORDER) {
     const p = READING_SPEED_CONFIG.presets[id];
+    const toleranceMatches =
+      settings.velocitySpikeToleranceMs === undefined ||
+      settings.velocitySpikeToleranceMs === p.velocitySpikeToleranceMs;
     if (
       settings.holdDurationMs === p.holdDurationMs &&
       settings.stabilityFrames === p.stabilityFrames &&
       approxEq(settings.confidenceThreshold, p.averagedConfidenceThreshold) &&
       approxEq(settings.topOneAgreementFraction, p.topOneAgreementFraction) &&
       approxEq(settings.holdVelocityThreshold, p.holdVelocityThreshold) &&
+      toleranceMatches &&
       approxEq(settings.confusableHoldMultiplier, p.confusableHoldMultiplier) &&
       approxEq(settings.confusableMarginThreshold, p.confusableMarginThreshold)
     ) {

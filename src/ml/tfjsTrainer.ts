@@ -64,7 +64,7 @@ const LEGACY_DATASET_STORAGE_KEY = 'signspeak_custom_dataset_v1';
 
 export const BUNDLED_STATIC_MODEL_BASE = '/models/asl-static-v5';
 export const BUNDLED_ISL_STATIC_MODEL_BASE = '/models/isl-static-v1';
-export const BUNDLED_ISL_DYNAMIC_MODEL_BASE = '/models/isl-dynamic-v1';
+export const BUNDLED_ISL_DYNAMIC_MODEL_BASE = '/models/isl-dynamic-v2';
 
 export function getBundledModelBaseUrl(language: SignLanguageCode): string {
   return language === 'ISL' ? BUNDLED_ISL_STATIC_MODEL_BASE : BUNDLED_STATIC_MODEL_BASE;
@@ -124,6 +124,7 @@ export interface BundledModelLoadResult {
   metadata: BundledModelMetadata | null;
   evaluation: VerifiedModelEvaluation;
   loadedModelHash: string | null;
+  loadError?: string | null;
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -239,9 +240,11 @@ interface BundledSlot {
   meta: BundledModelMetadata | null;
   hash: string | null;
   evaluation: VerifiedModelEvaluation;
+  loadError: string | null;
+  lastPredictError: string | null;
 }
 
-function createEmptyBundledSlot(): BundledSlot {
+function createEmptyBundledSlot(loadError: string | null = null): BundledSlot {
   return {
     model: null,
     meta: null,
@@ -251,6 +254,8 @@ function createEmptyBundledSlot(): BundledSlot {
       loadedModelHash: null,
       manifest: null,
     }),
+    loadError,
+    lastPredictError: null,
   };
 }
 
@@ -299,10 +304,16 @@ export class CustomSignModelEngine {
     try {
       const metaRes = await fetch(`${resolvedUrl}/metadata.json`);
       if (!metaRes.ok) {
-        const empty = createEmptyBundledSlot();
+        const errMsg = `metadata.json could not be loaded (HTTP ${metaRes.status})`;
+        const empty = createEmptyBundledSlot(errMsg);
         return {
           slot: empty,
-          result: { metadata: null, evaluation: empty.evaluation, loadedModelHash: null },
+          result: {
+            metadata: null,
+            evaluation: empty.evaluation,
+            loadedModelHash: null,
+            loadError: errMsg,
+          },
         };
       }
       const rawMeta = (await metaRes.json()) as BundledModelMetadata & {
@@ -322,10 +333,16 @@ export class CustomSignModelEngine {
 
       const modelRes = await fetch(`${resolvedUrl}/model.json`);
       if (!modelRes.ok) {
-        const empty = createEmptyBundledSlot();
+        const errMsg = `model.json could not be loaded (HTTP ${modelRes.status})`;
+        const empty = createEmptyBundledSlot(errMsg);
         return {
           slot: empty,
-          result: { metadata: null, evaluation: empty.evaluation, loadedModelHash: null },
+          result: {
+            metadata: null,
+            evaluation: empty.evaluation,
+            loadedModelHash: null,
+            loadError: errMsg,
+          },
         };
       }
       const modelJsonBytes = new Uint8Array(await modelRes.arrayBuffer());
@@ -392,16 +409,27 @@ export class CustomSignModelEngine {
         meta,
         hash: loadedModelHash,
         evaluation,
+        loadError: null,
+        lastPredictError: null,
       };
       return {
         slot,
-        result: { metadata: meta, evaluation, loadedModelHash },
+        result: { metadata: meta, evaluation, loadedModelHash, loadError: null },
       };
-    } catch {
-      const empty = createEmptyBundledSlot();
+    } catch (err) {
+      const errMsg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unexpected error while loading bundled model files';
+      const empty = createEmptyBundledSlot(errMsg);
       return {
         slot: empty,
-        result: { metadata: null, evaluation: empty.evaluation, loadedModelHash: null },
+        result: {
+          metadata: null,
+          evaluation: empty.evaluation,
+          loadedModelHash: null,
+          loadError: errMsg,
+        },
       };
     }
   }
@@ -462,6 +490,14 @@ export class CustomSignModelEngine {
     return this.bundledSlots[language].hash;
   }
 
+  getBundledStaticLoadError(language: SignLanguageCode = 'ASL'): string | null {
+    return this.bundledSlots[language].loadError;
+  }
+
+  getLastBundledStaticPredictError(language: SignLanguageCode = 'ASL'): string | null {
+    return this.bundledSlots[language].lastPredictError;
+  }
+
   getBundledDynamicMetadata(language: SignLanguageCode = 'ISL'): BundledModelMetadata | null {
     return this.bundledDynamicSlots[language].meta;
   }
@@ -472,6 +508,14 @@ export class CustomSignModelEngine {
 
   getBundledDynamicContentHash(language: SignLanguageCode = 'ISL'): string | null {
     return this.bundledDynamicSlots[language].hash;
+  }
+
+  getBundledDynamicLoadError(language: SignLanguageCode = 'ISL'): string | null {
+    return this.bundledDynamicSlots[language].loadError;
+  }
+
+  getLastBundledDynamicPredictError(language: SignLanguageCode = 'ISL'): string | null {
+    return this.bundledDynamicSlots[language].lastPredictError;
   }
 
   getPersonalCalibrationMetadata(): PersonalCalibrationMetadata | null {
@@ -619,8 +663,13 @@ export class CustomSignModelEngine {
   ): RecognitionPrediction | null {
     const slot = this.bundledSlots[language];
     if (!slot.model || !slot.meta) return null;
+    slot.lastPredictError = null;
     try {
       const labels = slot.meta.labels;
+      if (!Array.isArray(features) || features.length !== TWO_HAND_DIM) {
+        slot.lastPredictError = `Feature vector size mismatch: got ${Array.isArray(features) ? features.length : 0}, expected ${TWO_HAND_DIM}`;
+        return null;
+      }
       const modelShapeDim = slot.model.inputs[0]?.shape?.[1];
       const expectedDim =
         slot.meta.inputDim ??
@@ -630,13 +679,37 @@ export class CustomSignModelEngine {
         slot.meta.featureSetVersion,
         expectedDim,
       );
+      if (modelInput.length !== expectedDim) {
+        slot.lastPredictError = `Model input size mismatch: got ${modelInput.length}, expected ${expectedDim}`;
+        return null;
+      }
+      if (typeof modelShapeDim === 'number' && modelShapeDim > 0 && modelInput.length !== modelShapeDim) {
+        slot.lastPredictError = `Tensor shape mismatch: built ${modelInput.length} features, model expects ${modelShapeDim}`;
+        return null;
+      }
       const probs = tf.tidy(() => {
         const input = tf.tensor2d([modelInput], [1, modelInput.length]);
         const out = slot.model!.predict(input) as tf.Tensor;
         return Array.from(out.dataSync());
       });
-      return this.buildPrediction(probs, labels, 'bundled-static', false);
-    } catch {
+      if (probs.length !== labels.length) {
+        slot.lastPredictError = `Output class count mismatch: model returned ${probs.length} scores for ${labels.length} labels`;
+        return null;
+      }
+      if (probs.some((p) => !Number.isFinite(p))) {
+        slot.lastPredictError = 'Bundled static model produced non-finite probabilities';
+        return null;
+      }
+      const pred = this.buildPrediction(probs, labels, 'bundled-static', false);
+      if (!pred) {
+        slot.lastPredictError = 'Bundled static model returned no valid class prediction';
+      }
+      return pred;
+    } catch (err) {
+      slot.lastPredictError =
+        err instanceof Error && err.message
+          ? `Bundled static predict error: ${err.message}`
+          : 'Bundled static model inference failed';
       return null;
     }
   }
@@ -647,22 +720,40 @@ export class CustomSignModelEngine {
   ): RecognitionPrediction | null {
     const slot = this.bundledDynamicSlots[language];
     if (!slot.model || !slot.meta) return null;
+    slot.lastPredictError = null;
     try {
       const labels = slot.meta.labels;
       const expectedSteps = slot.meta.sequenceLength ?? DEFAULT_WINDOW_SIZE;
-      if (sequence.length !== expectedSteps) return null;
+      if (sequence.length !== expectedSteps) {
+        slot.lastPredictError = `Sequence length mismatch: got ${sequence.length} frames, expected ${expectedSteps}`;
+        return null;
+      }
       const probs = tf.tidy(() => {
         const input = tf.tensor3d([sequence], [1, expectedSteps, TWO_HAND_DIM]);
         const out = slot.model!.predict(input) as tf.Tensor;
         return Array.from(out.dataSync());
       });
+      if (probs.length !== labels.length) {
+        slot.lastPredictError = `Dynamic output class mismatch: got ${probs.length} scores for ${labels.length} labels`;
+        return null;
+      }
+      if (probs.some((p) => !Number.isFinite(p))) {
+        slot.lastPredictError = 'Bundled dynamic model produced non-finite probabilities';
+        return null;
+      }
       const pred = this.buildPrediction(probs, labels, 'bundled-dynamic', true);
       if (pred) {
         // Dynamic vocabulary entries (including ISL word "I") are word-level signs
         pred.isWord = true;
+      } else {
+        slot.lastPredictError = 'Bundled dynamic model returned no valid class prediction';
       }
       return pred;
-    } catch {
+    } catch (err) {
+      slot.lastPredictError =
+        err instanceof Error && err.message
+          ? `Bundled dynamic predict error: ${err.message}`
+          : 'Bundled dynamic model inference failed';
       return null;
     }
   }

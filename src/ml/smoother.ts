@@ -23,6 +23,12 @@ export interface SmootherConfig {
   topOneAgreementFraction?: number;
   /** Maximum hand velocity (palm-widths/sec) allowed during a still hold (default 0.48) */
   holdVelocityThreshold?: number;
+  /** Sustained duration (ms) hand velocity must stay above threshold before resetting a hold (default 200ms) */
+  velocitySpikeToleranceMs?: number;
+  /** Minimum consecutive high-velocity frames required alongside velocitySpikeToleranceMs (default 3) */
+  velocitySpikeMinFrames?: number;
+  /** Short rolling window size for median velocity fallback check (default 5 frames) */
+  velocityMedianWindowSize?: number;
   /** Multiplier applied to hold time and frames for confusable-group letters (default 1.5) */
   confusableHoldMultiplier?: number;
   /** Minimum averaged probability gap (p1 - p2) required between confusable peers before committing (default 0.20) */
@@ -169,6 +175,14 @@ function summarizeHoldWindow(window: readonly HoldWindowEntry[]): AveragedWindow
   };
 }
 
+function computeMedian(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid];
+  return (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
 /**
  * Prevents flicker, mid-transition stray commits, and accidental duplicate commits:
  * - Collects full class probabilities across frames while the hand is still.
@@ -196,6 +210,9 @@ export class TemporalSmoother {
   private lastRequiredHoldMs: number;
   private tentativeLabel: string | null = null;
   private tentativeStreak = 0;
+  private highVelocityFrames = 0;
+  private highVelocityMs = 0;
+  private recentVelocities: number[] = [];
 
   constructor(config?: Partial<SmootherConfig>) {
     const confusableConfig = config?.confusableConfig ?? DEFAULT_CONFUSABLE_GROUPS_CONFIG;
@@ -208,6 +225,9 @@ export class TemporalSmoother {
       holdDurationMs,
       topOneAgreementFraction: Math.min(1, Math.max(0.5, config?.topOneAgreementFraction ?? 0.8)),
       holdVelocityThreshold: Math.max(0.05, config?.holdVelocityThreshold ?? 0.48),
+      velocitySpikeToleranceMs: Math.max(0, config?.velocitySpikeToleranceMs ?? 200),
+      velocitySpikeMinFrames: Math.max(1, Math.floor(config?.velocitySpikeMinFrames ?? 3)),
+      velocityMedianWindowSize: Math.max(1, Math.floor(config?.velocityMedianWindowSize ?? 5)),
       confusableHoldMultiplier: Math.max(
         1,
         config?.confusableHoldMultiplier ?? confusableConfig.stabilityMultiplier,
@@ -249,6 +269,18 @@ export class TemporalSmoother {
     if (partial.holdVelocityThreshold !== undefined) {
       this.config.holdVelocityThreshold = Math.max(0.05, partial.holdVelocityThreshold);
     }
+    if (partial.velocitySpikeToleranceMs !== undefined) {
+      this.config.velocitySpikeToleranceMs = Math.max(0, partial.velocitySpikeToleranceMs);
+    }
+    if (partial.velocitySpikeMinFrames !== undefined) {
+      this.config.velocitySpikeMinFrames = Math.max(1, Math.floor(partial.velocitySpikeMinFrames));
+    }
+    if (partial.velocityMedianWindowSize !== undefined) {
+      this.config.velocityMedianWindowSize = Math.max(1, Math.floor(partial.velocityMedianWindowSize));
+      if (this.recentVelocities.length > this.config.velocityMedianWindowSize) {
+        this.recentVelocities = this.recentVelocities.slice(-this.config.velocityMedianWindowSize);
+      }
+    }
     if (partial.confusableHoldMultiplier !== undefined) {
       this.config.confusableHoldMultiplier = Math.max(1, partial.confusableHoldMultiplier);
     }
@@ -282,6 +314,9 @@ export class TemporalSmoother {
     this.emptyDurationMs = 0;
     this.tentativeLabel = null;
     this.tentativeStreak = 0;
+    this.highVelocityFrames = 0;
+    this.highVelocityMs = 0;
+    this.recentVelocities = [];
     this.lastRequiredFrames = this.config.stabilityFrames;
     this.lastRequiredHoldMs = this.config.holdDurationMs;
   }
@@ -357,6 +392,9 @@ export class TemporalSmoother {
         this.holdMs = 0;
         this.tentativeLabel = null;
         this.tentativeStreak = 0;
+        this.highVelocityFrames = 0;
+        this.highVelocityMs = 0;
+        this.recentVelocities = [];
         const handLostExitMet = hasTime
           ? this.emptyDurationMs >= this.config.repeatExitHandLostMs
           : this.emptyFrames >= 5;
@@ -415,10 +453,47 @@ export class TemporalSmoother {
       }
     }
 
-    // Hold-to-commit velocity gate: moving hand resets hold window and flags "Adjusting, hold steady"
+    // Hold-to-commit velocity gate: tolerate brief 1-2 frame landmark jitter spikes.
+    // Reset the hold and show "Adjusting, hold steady" ONLY when velocity stays above
+    // holdVelocityThreshold for a sustained period (>= velocitySpikeMinFrames AND
+    // >= velocitySpikeToleranceMs when timestamps are present), OR when the median velocity
+    // over the recent rolling window exceeds holdVelocityThreshold.
     // (Dynamic 30-frame word models and J/Z motion heuristics inherently require motion.)
     const checkVelocityGate = hasVelocity && !prediction.isDynamic;
-    if (checkVelocityGate && velocity > this.config.holdVelocityThreshold) {
+    let isSustainedMovement = false;
+    if (checkVelocityGate) {
+      const medianWindowSize = Math.max(1, this.config.velocityMedianWindowSize);
+      this.recentVelocities.push(velocity);
+      if (this.recentVelocities.length > medianWindowSize) {
+        this.recentVelocities.shift();
+      }
+      const isHighFrame = velocity > this.config.holdVelocityThreshold;
+      if (isHighFrame) {
+        this.highVelocityFrames += 1;
+        this.highVelocityMs += hasTime ? (dtMs > 0 ? dtMs : 33) : 33;
+      } else {
+        this.highVelocityFrames = 0;
+        this.highVelocityMs = 0;
+      }
+
+      if (this.config.velocitySpikeToleranceMs <= 0 && this.config.velocitySpikeMinFrames <= 1) {
+        isSustainedMovement = isHighFrame;
+      } else {
+        const sustainedStreak =
+          this.highVelocityFrames >= this.config.velocitySpikeMinFrames &&
+          (!hasTime || this.highVelocityMs >= this.config.velocitySpikeToleranceMs);
+        const recentMedian = computeMedian(this.recentVelocities);
+        const medianExceeded =
+          this.recentVelocities.length >= medianWindowSize &&
+          recentMedian > this.config.holdVelocityThreshold;
+        isSustainedMovement = sustainedStreak || medianExceeded;
+      }
+    } else {
+      this.highVelocityFrames = 0;
+      this.highVelocityMs = 0;
+    }
+
+    if (checkVelocityGate && isSustainedMovement) {
       const inGroup = !prediction.isWord && isInConfusableGroup(prediction.label, effConfusable);
       const requiredFrames = getRequiredStabilityFrames(
         prediction,
@@ -465,6 +540,49 @@ export class TemporalSmoother {
         averagedGroupName: null,
         showTentativeChips: tentativeReady,
         tentativeTopCandidates: tentativeReady ? rawTop3 : [],
+      };
+    }
+
+    // Transient 1-2 frame velocity spike (below sustained/median threshold):
+    // preserve holdWindow and hold timer without resetting or flashing "Adjusting, hold steady",
+    // but do NOT push the noisy spike frame or commit during the spike.
+    if (checkVelocityGate && velocity > this.config.holdVelocityThreshold && !isSustainedMovement) {
+      const summary = summarizeHoldWindow(this.holdWindow);
+      const activeLabel = this.candidateLabel ?? prediction.label;
+      const inGroup = !prediction.isWord && isInConfusableGroup(activeLabel, effConfusable);
+      const requiredFrames = this.lastRequiredFrames;
+      const requiredHoldMs = this.lastRequiredHoldMs;
+      const progress = this.holdWindow.length > 0
+        ? hasTime && requiredHoldMs > 0
+          ? Math.min(1, this.holdMs / requiredHoldMs)
+          : Math.min(1, this.holdWindow.length / Math.max(1, requiredFrames))
+        : 0;
+      const top3 =
+        summary.topCandidates.length > 0
+          ? summary.topCandidates
+          : prediction.topCandidates?.slice(0, 3) ?? [
+              { label: prediction.label, confidence: prediction.confidence },
+            ];
+      return {
+        committed: null,
+        candidateLabel: activeLabel,
+        stabilityProgress: progress,
+        inCooldown:
+          this.cooldownRemaining > 0 || this.awaitingPoseExitForLabel === activeLabel,
+        awaitingPoseExit: this.awaitingPoseExitForLabel === activeLabel,
+        velocityBlocked: false,
+        adjustingDuringHold: false,
+        holdMs: this.holdMs,
+        requiredHoldMs,
+        requiredFrames,
+        isConfusableGroup: inGroup,
+        top1Agreement: summary.top1Agreement,
+        averagedTopCandidates: top3,
+        showAveragedChips: false,
+        averagedChipReason: 'none',
+        averagedGroupName: null,
+        showTentativeChips: false,
+        tentativeTopCandidates: [],
       };
     }
 

@@ -77,6 +77,9 @@ export interface DebugTraceFrame {
   thumbVisibility: Array<number | null>;
   thumbGated: boolean;
   top3: CandidateScore[];
+  classifierSource?: RecognitionSource;
+  classifierSourceLabel?: string;
+  predictError?: string | null;
   smootherState: DebugTraceSmootherState;
   emitted: DebugTraceEmission | null;
 }
@@ -182,6 +185,9 @@ export class DebugTraceRecorder {
     smoothedHands: Landmark3D[][];
     thumbGated: boolean;
     top3: CandidateScore[];
+    classifierSource?: RecognitionSource;
+    classifierSourceLabel?: string;
+    predictError?: string | null;
     smootherOut: SmootherOutput;
     emitted: DebugTraceEmission | null;
   }): void {
@@ -212,6 +218,11 @@ export class DebugTraceRecorder {
         label: c.label,
         confidence: Number(c.confidence.toFixed(4)),
       })),
+      ...(params.classifierSource !== undefined ? { classifierSource: params.classifierSource } : {}),
+      ...(params.classifierSourceLabel !== undefined
+        ? { classifierSourceLabel: params.classifierSourceLabel }
+        : {}),
+      ...(params.predictError !== undefined ? { predictError: params.predictError } : {}),
       smootherState: {
         candidateLabel: params.smootherOut.candidateLabel,
         stabilityProgress: Number(params.smootherOut.stabilityProgress.toFixed(3)),
@@ -276,6 +287,9 @@ export interface ReplayPipelineOptions {
   holdDurationMs?: number;
   topOneAgreementFraction?: number;
   holdVelocityThreshold?: number;
+  velocitySpikeToleranceMs?: number;
+  velocitySpikeMinFrames?: number;
+  velocityMedianWindowSize?: number;
   confusableHoldMultiplier?: number;
   confusableMarginThreshold?: number;
   requirePoseExitForRepeat?: boolean;
@@ -352,6 +366,9 @@ export function replayLandmarkSequence(
     holdDurationMs: options.holdDurationMs ?? 700,
     topOneAgreementFraction: options.topOneAgreementFraction ?? 0.75,
     holdVelocityThreshold: effectiveHoldVel,
+    velocitySpikeToleranceMs: options.velocitySpikeToleranceMs,
+    velocitySpikeMinFrames: options.velocitySpikeMinFrames,
+    velocityMedianWindowSize: options.velocityMedianWindowSize,
     confusableHoldMultiplier: options.confusableHoldMultiplier ?? 1.5,
     confusableMarginThreshold: options.confusableMarginThreshold ?? 0.18,
     requirePoseExitForRepeat: options.requirePoseExitForRepeat ?? true,

@@ -65,8 +65,78 @@ export interface SelfTestRunSummary {
   confusions: SelfTestConfusion[];
 }
 
+export interface WeakLetterSelfTestRow {
+  letter: string;
+  attempts: number;
+  hits: number;
+  noDetection: number;
+  hitRate: number | null;
+  confusions: Array<{ predictedLabel: string; count: number }>;
+}
+
+export const ASL_WEAK_LETTER_TARGETS = [
+  'A',
+  'T',
+  'S',
+  'N',
+  'M',
+  'X',
+  'Q',
+  'P',
+  'R',
+  'D',
+] as const;
+
+export const SELF_TEST_WEAK_LETTERS_DISCLAIMER =
+  'Personal check from one person, not an accuracy measurement.';
+
 export const SELF_TEST_DISCLAIMER =
   'Personal check from one person — not an accuracy measurement. Results are stored only in your browser (IndexedDB); no video or images are stored or uploaded.';
+
+/**
+ * Summarizes personal hit rates and per-letter confusions specifically for the
+ * 10 known weak ASL letters (A, T, S, N, M, X, Q, P, R, D).
+ */
+export function summarizeWeakLettersForSelfTest(
+  attempts: ReadonlyArray<SelfTestAttemptRecord>,
+  targetLetters: ReadonlyArray<string> = ASL_WEAK_LETTER_TARGETS,
+): WeakLetterSelfTestRow[] {
+  return targetLetters.map((letter) => {
+    const normLetter = normalizeSelfTestLabel(letter);
+    const matching = attempts.filter((a) => normalizeSelfTestLabel(a.targetLabel) === normLetter);
+    let hits = 0;
+    let noDetection = 0;
+    const confusionMap = new Map<string, number>();
+
+    for (const rec of matching) {
+      if (rec.matched) {
+        hits += 1;
+      } else {
+        const pred =
+          rec.predictedLabel && rec.predictedLabel.trim()
+            ? rec.predictedLabel.trim()
+            : '(not detected)';
+        if (!rec.predictedLabel || !rec.predictedLabel.trim()) {
+          noDetection += 1;
+        }
+        confusionMap.set(pred, (confusionMap.get(pred) ?? 0) + 1);
+      }
+    }
+
+    const confusions = Array.from(confusionMap.entries())
+      .map(([predictedLabel, count]) => ({ predictedLabel, count }))
+      .sort((a, b) => b.count - a.count || a.predictedLabel.localeCompare(b.predictedLabel));
+
+    return {
+      letter,
+      attempts: matching.length,
+      hits,
+      noDetection,
+      hitRate: matching.length > 0 ? hits / matching.length : null,
+      confusions,
+    };
+  });
+}
 
 const DB_NAME = 'signspeak-selftest-db';
 const DB_VERSION = 1;

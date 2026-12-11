@@ -453,8 +453,8 @@ def evaluate_predictions(y_true_idx: np.ndarray, probs: np.ndarray, labels: List
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train and export SignSpeak ISL dynamic 30-frame word model (INCLUDE-50).")
     parser.add_argument("--input", required=True, help="Path to include50_raw_hands.npz")
-    parser.add_argument("--export-dir", default="public/models/isl-dynamic-v1", help="TF.js export directory")
-    parser.add_argument("--model-version", default="1.0.0", help="Model version string")
+    parser.add_argument("--export-dir", default="public/models/isl-dynamic-v2", help="TF.js export directory")
+    parser.add_argument("--model-version", default="2.0.0", help="Model version string")
     parser.add_argument("--seed", type=int, default=42, help="Fixed random seed")
     parser.add_argument("--aug-copies", type=int, default=6, help="Augmented training copies per clip")
     parser.add_argument("--epochs", type=int, default=80, help="Max training epochs")
@@ -579,6 +579,15 @@ def main() -> None:
     content_hash = compute_tfjs_model_content_hash(export_dir)
 
     now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    dataset_source_str = (
+        "https://zenodo.org/records/4010759 ; https://github.com/AI4Bharat/INCLUDE ; "
+        "MediaPipe extraction: https://huggingface.co/datasets/danielelvs/include50_mediapipe"
+    )
+    aspect_handling_note = (
+        "Trained on uncorrected 16:9 (1920x1080) INCLUDE-50 MediaPipe hand landmarks. "
+        "At runtime, SignSpeak converts live landmarks from any camera shape (1:1, 4:3, 16:9, 9:16) "
+        "into isotropic 1:1 coordinates and re-expresses them in 16:9 via src/config/modelInputAspect.json."
+    )
     metadata = {
         "schemaVersion": "signspeak-bundled-model-v1",
         "version": args.model_version,
@@ -602,17 +611,22 @@ def main() -> None:
         "datasetName": "INCLUDE-50 (AI4Bharat ISL Word Dataset, Zenodo 4010759)",
         "datasetVersion": "Zenodo-4010759-INCLUDE-50",
         "datasetLicense": "CC-BY-4.0",
+        "datasetSource": dataset_source_str,
         "documentedSigners": 7,
         "heldOutBySigner": False,
+        "trainingFrameAspectRatio": round(16.0 / 9.0, 6),
+        "aspectRatioLabel": "16:9",
+        "aspectHandling": aspect_handling_note,
         "notes": "Trained on a small public dataset; accuracy on other people and phones is unverified. Published INCLUDE-50 splits are not signer-held-out.",
     }
     (export_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
     warnings = [
         "Published INCLUDE-50 train/val/test splits do not include per-clip signer IDs and share signers across splits (7 senior student signers recorded at St. Louis School for the Deaf, Chennai). Marked heldOutBySigner=false; SignSpeak UI displays 'Not independently evaluated'.",
-        "Trained on a small public dataset (958 clips across 50 ISL words, 7 signers); accuracy on unseen people, lighting, regional ISL dialects, and phone cameras is unverified.",
+        f"Trained on a small public dataset ({len(X)} clips across {len(labels)} ISL words, 7 signers); accuracy on unseen people, lighting, regional ISL dialects, and phone cameras is unverified.",
         "Hand-landmark-only recognition (30-frame 126-dim two-hand coordinates). Facial expressions, non-manual markers, and upper-body grammar are not modeled.",
         "Horizontal mirroring augmentation was disabled (horizontal_mirror=false) to preserve two-hand ISL asymmetry.",
+        "Source MediaPipe landmarks were extracted from uncorrected 16:9 (1920x1080) videos; live inference re-expresses camera landmarks into 16:9 via src/config/modelInputAspect.json.",
     ]
 
     evaluation = {
@@ -625,11 +639,17 @@ def main() -> None:
         "sequenceLength": SEQUENCE_LENGTH,
         "testSetPreviouslyInspected": False,
         "dataLimitationLabel": "small-public-dataset",
+        "aspectHandling": {
+            "trainingFrameAspectRatio": 16.0 / 9.0,
+            "aspectRatioLabel": "16:9",
+            "strategy": "reproject-to-training-aspect",
+            "description": aspect_handling_note,
+        },
         "dataset": {
             "name": "INCLUDE-50 (AI4Bharat Indian Sign Language Word Dataset)",
             "version": "Zenodo-4010759-INCLUDE-50",
             "license": "CC-BY-4.0",
-            "source": "https://zenodo.org/records/4010759 ; https://github.com/AI4Bharat/INCLUDE ; MediaPipe extraction: https://huggingface.co/datasets/danielelvs/include50_mediapipe",
+            "source": dataset_source_str,
             "isSynthetic": False,
             "documentedSigners": 7,
         },
@@ -662,7 +682,9 @@ def main() -> None:
         "samples": X_test[:3].tolist(),
         "kerasProbs": test_probs[:3].tolist(),
     }
-    Path("/tmp/signspeak_work/isl_dynamic_parity.json").write_text(json.dumps(parity), encoding="utf-8")
+    parity_path = Path("/tmp/signspeak_work/isl_dynamic_parity.json")
+    parity_path.parent.mkdir(parents=True, exist_ok=True)
+    parity_path.write_text(json.dumps(parity), encoding="utf-8")
 
     if args.report_json:
         Path(args.report_json).write_text(

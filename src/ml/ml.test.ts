@@ -80,10 +80,16 @@ import {
   USER_DYNAMIC_MODEL_DB_URL,
   USER_STATIC_META_KEY,
   USER_STATIC_MODEL_DB_URL,
+  CustomSignModelEngine,
   getBundledDynamicModelBaseUrl,
   getBundledModelBaseUrl,
   getUserStoragePaths,
 } from './tfjsTrainer';
+import {
+  ISL_UNAVAILABLE_MESSAGE,
+  formatClassifierSourceLabel,
+  resolveActiveClassifierState,
+} from './classifierSource';
 import {
   ISL_HEURISTIC_PREVIEW_LABELS,
   ISL_SINGLE_HAND_LABELS,
@@ -165,11 +171,14 @@ import {
   TWO_HAND_ENGINEERED_DIM,
 } from './types';
 import {
+  ASL_WEAK_LETTER_TARGETS,
   SELF_TEST_DISCLAIMER,
+  SELF_TEST_WEAK_LETTERS_DISCLAIMER,
   createSelfTestDeck,
   exportSelfTestRunToCsv,
   exportSelfTestRunToJson,
   summarizeSelfTestRun,
+  summarizeWeakLettersForSelfTest,
   type SelfTestAttemptRecord,
   type SelfTestRun,
 } from './selfTest';
@@ -1201,7 +1210,7 @@ test('ASL and ISL user storage namespaces and bundled model bases are isolated, 
   assert.equal(getBundledDynamicModelBaseUrl('ASL'), null);
 
   // Verify bundled ISL dynamic word model (INCLUDE-50, 50 words, heldOutBySigner=false)
-  const islDynDir = path.resolve(process.cwd(), 'public/models/isl-dynamic-v1');
+  const islDynDir = path.resolve(process.cwd(), 'public/models/isl-dynamic-v2');
   const islDynMeta = JSON.parse(
     fs.readFileSync(path.join(islDynDir, 'metadata.json'), 'utf8'),
   ) as BundledModelMetadata;
@@ -1770,7 +1779,7 @@ test('DATASET_CREDITS documents all 8 datasets/references with CC-BY-4.0 attribu
   assert.equal(rkmveri.language, 'ISL');
   assert.equal(rkmveri.sourceUrl, 'https://indiansignlanguage.org/');
   const rkmCombined = `${rkmveri.name} ${rkmveri.authors} ${rkmveri.usedFor} ${rkmveri.licenseNote ?? ''} ${rkmveri.attributionText ?? ''}`;
-  assert.match(rkmCombined, /permission and licensing have been requested/i);
+  assert.match(rkmCombined, /permission and licensing (are )?to be requested/i);
   assert.match(rkmCombined, /no media/i);
   assert.match(rkmCombined, /not the government ISLRTC dictionary/i);
   assert.equal(/\bofficial\b/i.test(rkmCombined), false, 'RKMVERI portal credit must never be called "official"');
@@ -1892,8 +1901,8 @@ test('summarizeSelfTestRun computes exact hit rates and sorted confusions, and J
 
 // --- Stage 4: ISL Vocabulary Config, Review Provenance, Gating & Wording Safeguards ---
 
-test('Bundled src/config/islVocabulary.json passes schema validation and matches isl-dynamic-v1 model labels', () => {
-  const islDynMetaPath = path.resolve(process.cwd(), 'public/models/isl-dynamic-v1/metadata.json');
+test('Bundled src/config/islVocabulary.json passes schema validation and matches isl-dynamic-v2 model labels', () => {
+  const islDynMetaPath = path.resolve(process.cwd(), 'public/models/isl-dynamic-v2/metadata.json');
   const islDynMeta = JSON.parse(fs.readFileSync(islDynMetaPath, 'utf-8')) as BundledModelMetadata;
 
   const validation = validateIslVocabularyConfig(ISL_VOCABULARY_CONFIG, islDynMeta.labels);
@@ -2075,6 +2084,8 @@ test('Bundled ISL metadata, evaluation, and vocabulary config contain zero "offi
     path.resolve(process.cwd(), 'src/config/islVocabulary.json'),
     path.resolve(process.cwd(), 'public/models/isl-dynamic-v1/metadata.json'),
     path.resolve(process.cwd(), 'public/models/isl-dynamic-v1/evaluation.json'),
+    path.resolve(process.cwd(), 'public/models/isl-dynamic-v2/metadata.json'),
+    path.resolve(process.cwd(), 'public/models/isl-dynamic-v2/evaluation.json'),
   ];
   for (const filePath of filesToCheck) {
     const content = fs.readFileSync(filePath, 'utf-8');
@@ -2803,6 +2814,7 @@ test('Hold-to-commit blocks moving hand transitions, commits still letter once, 
 
   // 1. Moving hand transitioning between B and L (velocity > 0.55 pw/s) commits NEITHER
   let t = 0;
+  let sawVelocityBlocked = false;
   for (let i = 0; i < 30; i++) {
     t += 33;
     const out = smoother.push(i < 15 ? predB : predL, {
@@ -2811,8 +2823,9 @@ test('Hold-to-commit blocks moving hand transitions, commits still letter once, 
       handsDetected: 1,
     });
     assert.equal(out.committed, null, 'Moving hand must not commit mid-transition');
-    assert.equal(out.velocityBlocked, true);
+    if (out.velocityBlocked) sawVelocityBlocked = true;
   }
+  assert.equal(sawVelocityBlocked, true, 'Sustained moving hand transition must trigger velocityBlocked');
 
   // 2. Still hand holding B for 600ms commits ONCE, then holding continuously for 3+ more seconds NEVER commits twice
   let commits = 0;
@@ -3440,9 +3453,12 @@ test('Stage 4.4: Hold progress advances smoothly while still and resets with adj
   }
   assert.ok(prevProgress > 0.4 && prevProgress < 0.6, `Expected ~46% progress after ~462ms, got ${prevProgress}`);
 
-  // Hand moves during hold -> resets progress and sets adjustingDuringHold = true
-  t += 33;
-  const movedOut = smoother.push(predL, { timestampMs: t, handVelocity: 0.82, handsDetected: 1 });
+  // Sustained hand movement during hold -> resets progress and sets adjustingDuringHold = true
+  let movedOut = smoother.push(predL, { timestampMs: (t += 33), handVelocity: 0.82, handsDetected: 1 });
+  for (let i = 0; i < 7; i++) {
+    t += 33;
+    movedOut = smoother.push(predL, { timestampMs: t, handVelocity: 0.82, handsDetected: 1 });
+  }
   assert.equal(movedOut.committed, null);
   assert.equal(movedOut.stabilityProgress, 0);
   assert.equal(movedOut.holdMs, 0);
@@ -3628,7 +3644,18 @@ test('Stage 4.6 & 4.7: Confusable stricter hold/margin, Y-over-A margin, J/Z con
 // --- Stage 2, 3 & 4 (Aspect-Ratio Config & Option B, Hash Gate, Live A/B Harness — Logic Checks Only) ---
 
 test('Stage 2.1: modelInputAspect.json records known training aspect ratios keyed by modelId, version, and hash', () => {
-  assert.equal(MODEL_INPUT_ASPECT_CONFIG.models.length, 4);
+  assert.equal(MODEL_INPUT_ASPECT_CONFIG.models.length, 5);
+
+  const islDynV2ByHash = lookupModelInputAspect({
+    hash: 'd11ccdbbe888e8ecfb6762fe49d6863be22d0ffeb3f263dc51b8ec47aea8e96a',
+  });
+  assert.equal(islDynV2ByHash?.modelId, 'isl-dynamic-v2');
+  assert.ok(
+    typeof islDynV2ByHash?.trainingFrameAspectRatio === 'number' &&
+      Math.abs(islDynV2ByHash.trainingFrameAspectRatio - 16 / 9) < 1e-4,
+  );
+  const knownIslDynV2 = getKnownTrainingAspectRatio({ modelId: 'isl-dynamic-v2', version: '2.0.0' });
+  assert.ok(knownIslDynV2 !== null && Math.abs(knownIslDynV2 - 16 / 9) < 1e-4);
 
   const islDynByHash = lookupModelInputAspect({
     hash: 'cd2305745846abcc0ddf605bf190154f40687173bd840381f55c4cf1e6b84bd8',
@@ -3673,7 +3700,7 @@ test('Stage 2.2 (Option B logic check only, not accuracy): 1:1, 4:3, 16:9, and 9
   const raw16x9Hands = projectTwoHands(1920, 1080);
   const expectedTrainFeatures = normalizeTwoHandFrame(raw16x9Hands, 1, 1);
 
-  const targetAspect = getKnownTrainingAspectRatio({ modelId: 'isl-dynamic-v1' }) ?? 16 / 9;
+  const targetAspect = getKnownTrainingAspectRatio({ modelId: 'isl-dynamic-v2' }) ?? 16 / 9;
   const liveFrames: Array<{ name: string; width: number; height: number }> = [
     { name: '1:1 square', width: 512, height: 512 },
     { name: '4:3 webcam', width: 640, height: 480 },
@@ -4108,7 +4135,7 @@ test('Stage 3: TemporalSmoother emits adaptive tentative chips on moderate confi
   });
   assert.ok(statusText.length > 0);
 
-  // Moving too fast triggers explicit velocity-blocked status explanation
+  // Sustained fast movement triggers explicit velocity-blocked status explanation
   const highPred = {
     label: 'A',
     confidence: 0.9,
@@ -4116,11 +4143,18 @@ test('Stage 3: TemporalSmoother emits adaptive tentative chips on moderate confi
     isWord: false,
     isDynamic: false,
   };
-  const movingOut = smoother.push(highPred, {
+  let movingOut = smoother.push(highPred, {
     timestampMs: 400,
     handVelocity: 2.5,
     handsDetected: 1,
   });
+  for (let step = 1; step <= 5; step++) {
+    movingOut = smoother.push(highPred, {
+      timestampMs: 400 + step * 60,
+      handVelocity: 2.5,
+      handsDetected: 1,
+    });
+  }
   const movingStatus = describeGatedPipelineStatus({
     handsDetected: 1,
     rawPrediction: highPred,
@@ -4354,6 +4388,519 @@ test('Stage 5: Aspect-ratio invariance across 1:1, 4:3, 16:9, 9:16 (< 1e-5) and 
   }
   assert.ok(maxMirrorDiff < 1e-5, `Expected mirror consistency < 1e-5, got ${maxMirrorDiff}`);
 });
+
+// --- Classifier Source Transparency, Jitter-Tolerant Velocity Gate, ISL Unavailability & Weak-Letters Summary ---
+
+test('Part 1: formatClassifierSourceLabel returns exact plain words for all 4 classifiers', () => {
+  assert.equal(formatClassifierSourceLabel('bundled-static', '5.0.0'), 'Bundled model v5.0.0');
+  assert.equal(formatClassifierSourceLabel('custom-static', '5.0.0'), 'Your Teach model');
+  assert.equal(formatClassifierSourceLabel('custom-dynamic', '5.0.0'), 'Your Teach model');
+  assert.equal(formatClassifierSourceLabel('personal-calibration', '5.0.0'), 'Your calibration');
+  assert.equal(formatClassifierSourceLabel('builtin-static', '5.0.0'), 'Geometric fallback (unreliable)');
+  assert.equal(formatClassifierSourceLabel('builtin-dynamic', '5.0.0'), 'Geometric fallback (unreliable)');
+});
+
+test('Part 1: resolveActiveClassifierState triggers missing-model banner on load failure or fallback output and gentle override notice for Teach/calibration', () => {
+  const base = {
+    language: 'ASL' as const,
+    bundledStaticMeta: { version: '5.0.0' },
+    bundledStaticLoadAttempted: true,
+    bundledStaticLoadError: null,
+    bundledDynamicMeta: null,
+    bundledDynamicHashVerified: false,
+    useCustomModels: false,
+    hasCustomStatic: false,
+    hasCustomDynamic: false,
+    personalCalibrationActive: false,
+    lastPredictionSource: 'bundled-static' as const,
+    lastPredictError: null,
+  };
+
+  // Normal bundled v5 active
+  const bundled = resolveActiveClassifierState(base);
+  assert.equal(bundled.activeSourceLabel, 'Bundled model v5.0.0');
+  assert.equal(bundled.liveSourceLabel, 'Bundled model v5.0.0');
+  assert.equal(bundled.showMissingModelBanner, false);
+  assert.equal(bundled.overrideNotice, null);
+
+  // Teach model overriding loaded bundled v5 -> gentle notice, NO missing-model error banner
+  const teachOverride = resolveActiveClassifierState({
+    ...base,
+    useCustomModels: true,
+    hasCustomStatic: true,
+    lastPredictionSource: 'custom-static',
+  });
+  assert.equal(teachOverride.activeSourceLabel, 'Your Teach model');
+  assert.equal(teachOverride.showMissingModelBanner, false);
+  assert.equal(teachOverride.overrideNotice, 'Your Teach model is overriding Bundled model v5.0.0.');
+
+  // Personal calibration overriding loaded bundled v5 -> gentle notice, NO missing-model error banner
+  const calOverride = resolveActiveClassifierState({
+    ...base,
+    personalCalibrationActive: true,
+    lastPredictionSource: 'personal-calibration',
+  });
+  assert.equal(calOverride.activeSourceLabel, 'Your calibration');
+  assert.equal(calOverride.showMissingModelBanner, false);
+  assert.equal(calOverride.overrideNotice, 'Your calibration is overriding Bundled model v5.0.0.');
+
+  // Bundled model failed to load EVEN IF a Teach model exists -> banner still fires
+  const loadFailedWithTeach = resolveActiveClassifierState({
+    ...base,
+    bundledStaticMeta: null,
+    bundledStaticLoadError: 'HTTP 404',
+    useCustomModels: true,
+    hasCustomStatic: true,
+    lastPredictionSource: 'custom-static',
+  });
+  assert.equal(loadFailedWithTeach.showMissingModelBanner, true);
+  assert.ok(loadFailedWithTeach.missingModelBannerDetail?.includes('HTTP 404'));
+
+  // Geometric fallback actually producing letters while bundled v5 was loaded (e.g., after predict error)
+  const fallbackProducing = resolveActiveClassifierState({
+    ...base,
+    lastPredictionSource: 'builtin-static',
+    lastPredictError: 'Feature dimension mismatch: expected 164, got 126',
+  });
+  assert.equal(fallbackProducing.isFallbackProducingLetters, true);
+  assert.equal(fallbackProducing.showMissingModelBanner, true);
+  assert.equal(fallbackProducing.activeSourceLabel, 'Geometric fallback (unreliable)');
+  assert.equal(fallbackProducing.liveSourceLabel, 'Geometric fallback (unreliable)');
+  assert.ok(fallbackProducing.missingModelBannerDetail?.includes('Feature dimension mismatch'));
+});
+
+test('Part 1: DebugTraceRecorder records classifierSource, classifierSourceLabel, and predictError cleanly without images', () => {
+  const recorder = new DebugTraceRecorder(60);
+  recorder.setEnabled(true);
+  const hand = generateSimulatedHandPose('A', 0, 'ASL');
+  const smoother = new TemporalSmoother({
+    confidenceThreshold: 0.6,
+    stabilityFrames: 8,
+    cooldownFrames: 10,
+  });
+  const smootherOut = smoother.push(null, { timestampMs: 100, handVelocity: 0.12, handsDetected: 1 });
+  recorder.record({
+    timestamp: 100,
+    handVelocity: 0.12,
+    handedness: 'Right',
+    cameraFacing: 'user',
+    mirrored: true,
+    frameAspectRatio: 16 / 9,
+    liveAspectCorrection: true,
+    rawHands: hand,
+    smoothedHands: hand,
+    thumbGated: false,
+    top3: [{ label: 'A', confidence: 0.61 }],
+    classifierSource: 'builtin-static',
+    classifierSourceLabel: formatClassifierSourceLabel('builtin-static', '5.0.0'),
+    predictError: 'Bundled static predict threw: shape mismatch',
+    smootherOut,
+    emitted: null,
+  });
+  const exported = recorder.exportJson('ASL', 'letters', true);
+  assert.equal(exported.containsVideoOrImages, false);
+  assert.equal(exported.frames.length, 1);
+  assert.equal(exported.frames[0].classifierSource, 'builtin-static');
+  assert.equal(exported.frames[0].classifierSourceLabel, 'Geometric fallback (unreliable)');
+  assert.equal(exported.frames[0].predictError, 'Bundled static predict threw: shape mismatch');
+
+  // Calling engine.predictBundledStatic when no model is loaded returns null cleanly
+  const engine = new CustomSignModelEngine();
+  const res = engine.predictBundledStatic(new Array(126).fill(0), 'ASL');
+  assert.equal(res, null);
+  assert.equal(engine.getLastBundledStaticPredictError('ASL'), null);
+});
+
+test('Part 2: Velocity gate ignores 1-2 frame jitter spikes without resetting hold timer or flashing Adjusting', () => {
+  const smoother = new TemporalSmoother({
+    confidenceThreshold: 0.6,
+    stabilityFrames: 8,
+    cooldownFrames: 10,
+    holdDurationMs: 700,
+    topOneAgreementFraction: 0.75,
+    holdVelocityThreshold: 0.9,
+    velocitySpikeToleranceMs: 200,
+    velocitySpikeMinFrames: 3,
+    velocityMedianWindowSize: 5,
+  });
+
+  const predB = {
+    label: 'B',
+    confidence: 0.92,
+    source: 'bundled-static' as const,
+    isWord: false,
+    isDynamic: false,
+    topCandidates: [
+      { label: 'B', confidence: 0.92 },
+      { label: 'F', confidence: 0.04 },
+    ],
+  };
+
+  // Build hold cleanly for 300ms (7 frames @ 50ms)
+  let t = 1000;
+  let last = smoother.push(predB, { timestampMs: t, handVelocity: 0.1, handsDetected: 1 });
+  for (let i = 1; i <= 6; i++) {
+    t += 50;
+    last = smoother.push(predB, { timestampMs: t, handVelocity: 0.1, handsDetected: 1 });
+  }
+  assert.equal(last.holdMs, 300);
+  assert.equal(last.adjustingDuringHold, false);
+
+  // Inject a 1-frame spike well above threshold (2.4 pw/s)
+  t += 50;
+  const spike1 = smoother.push(predB, { timestampMs: t, handVelocity: 2.4, handsDetected: 1 });
+  assert.equal(spike1.adjustingDuringHold, false, '1-frame spike must NOT flash Adjusting, hold steady');
+  assert.equal(spike1.velocityBlocked, false, '1-frame spike must NOT mark velocityBlocked');
+  assert.equal(spike1.holdMs, 300, '1-frame spike must NOT reset hold timer');
+
+  // Inject a 2nd consecutive spike (still below 3 frames & 200ms tolerance)
+  t += 50;
+  const spike2 = smoother.push(predB, { timestampMs: t, handVelocity: 2.2, handsDetected: 1 });
+  assert.equal(spike2.adjustingDuringHold, false, '2-frame brief spike must NOT flash Adjusting');
+  assert.equal(spike2.holdMs, 300, '2-frame brief spike must NOT reset hold timer');
+
+  // Resume steady holding -> completes hold and commits B cleanly
+  let committed: string | null = null;
+  for (let i = 0; i < 12; i++) {
+    t += 50;
+    const out = smoother.push(predB, { timestampMs: t, handVelocity: 0.1, handsDetected: 1 });
+    if (out.committed) {
+      committed = out.committed.label;
+      break;
+    }
+  }
+  assert.equal(committed, 'B', 'Hold should recover and commit B after brief 1-2 frame jitter spikes');
+});
+
+test('Part 2: Velocity gate resets hold on sustained movement and commits neither letter during transitions', () => {
+  const smoother = new TemporalSmoother({
+    confidenceThreshold: 0.6,
+    stabilityFrames: 8,
+    cooldownFrames: 10,
+    holdDurationMs: 700,
+    topOneAgreementFraction: 0.75,
+    holdVelocityThreshold: 0.9,
+    velocitySpikeToleranceMs: 200,
+    velocitySpikeMinFrames: 3,
+    velocityMedianWindowSize: 5,
+  });
+
+  const predB = {
+    label: 'B',
+    confidence: 0.9,
+    source: 'bundled-static' as const,
+    isWord: false,
+    isDynamic: false,
+    topCandidates: [{ label: 'B', confidence: 0.9 }],
+  };
+  const predL = {
+    label: 'L',
+    confidence: 0.9,
+    source: 'bundled-static' as const,
+    isWord: false,
+    isDynamic: false,
+    topCandidates: [{ label: 'L', confidence: 0.9 }],
+  };
+
+  // Start holding B for 350ms
+  let t = 2000;
+  for (let i = 0; i < 8; i++) {
+    smoother.push(predB, { timestampMs: t, handVelocity: 0.1, handsDetected: 1 });
+    t += 50;
+  }
+
+  // Sustained movement transition from B -> L over 400ms (8 frames @ 50ms at velocity 1.8 pw/s)
+  let sawAdjusting = false;
+  const committedDuringTransition: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const p = i < 4 ? predB : predL;
+    const out = smoother.push(p, { timestampMs: t, handVelocity: 1.8, handsDetected: 1 });
+    if (out.adjustingDuringHold) sawAdjusting = true;
+    if (out.committed) committedDuringTransition.push(out.committed.label);
+    t += 50;
+  }
+  assert.equal(sawAdjusting, true, 'Sustained movement must trigger adjustingDuringHold and reset hold');
+  assert.deepEqual(
+    committedDuringTransition,
+    [],
+    'Transitions between two letters must commit neither letter',
+  );
+});
+
+test('Part 3: resolveActiveClassifierState disables ISL recognition with exact message when ISL model files are missing or unverified', () => {
+  const missingIsl = resolveActiveClassifierState({
+    language: 'ISL',
+    bundledStaticMeta: null,
+    bundledStaticLoadAttempted: true,
+    bundledDynamicMeta: null,
+    bundledDynamicHashVerified: false,
+    useCustomModels: false,
+    hasCustomStatic: false,
+    hasCustomDynamic: false,
+    personalCalibrationActive: false,
+    lastPredictionSource: 'none',
+  });
+  assert.equal(missingIsl.islWordRecognitionUnavailable, true);
+  assert.equal(
+    missingIsl.islUnavailableMessage,
+    'ISL word recognition is unavailable: model files are missing',
+  );
+  assert.equal(missingIsl.islUnavailableMessage, ISL_UNAVAILABLE_MESSAGE);
+  assert.equal(missingIsl.configuredStaticSource, 'none');
+
+  // Hash mismatch also disables ISL word recognition
+  const unverifiedIsl = resolveActiveClassifierState({
+    language: 'ISL',
+    bundledStaticMeta: null,
+    bundledStaticLoadAttempted: true,
+    bundledDynamicMeta: { version: '1.0.0' },
+    bundledDynamicHashVerified: false,
+    useCustomModels: false,
+    hasCustomStatic: false,
+    hasCustomDynamic: false,
+    personalCalibrationActive: false,
+    lastPredictionSource: 'none',
+  });
+  assert.equal(unverifiedIsl.islWordRecognitionUnavailable, true);
+
+  // Verified bundled ISL dynamic model enables ISL word recognition
+  const verifiedIsl = resolveActiveClassifierState({
+    language: 'ISL',
+    bundledStaticMeta: null,
+    bundledStaticLoadAttempted: true,
+    bundledDynamicMeta: { version: '1.0.0' },
+    bundledDynamicHashVerified: true,
+    useCustomModels: false,
+    hasCustomStatic: false,
+    hasCustomDynamic: false,
+    personalCalibrationActive: false,
+    lastPredictionSource: 'bundled-dynamic',
+  });
+  assert.equal(verifiedIsl.islWordRecognitionUnavailable, false);
+  assert.equal(verifiedIsl.islUnavailableMessage, null);
+  assert.equal(verifiedIsl.activeSourceLabel, 'Bundled model v1.0.0');
+});
+
+test('Part 5: summarizeWeakLettersForSelfTest returns all 10 weak letters (A,T,S,N,M,X,Q,P,R,D) with hit rates and confusions', () => {
+  assert.deepEqual([...ASL_WEAK_LETTER_TARGETS], ['A', 'T', 'S', 'N', 'M', 'X', 'Q', 'P', 'R', 'D']);
+  assert.equal(
+    SELF_TEST_WEAK_LETTERS_DISCLAIMER,
+    'Personal check from one person, not an accuracy measurement.',
+  );
+
+  const attempts: SelfTestAttemptRecord[] = [
+    {
+      promptId: '1',
+      targetLabel: 'T',
+      attemptNumber: 1,
+      predictedLabel: 'N',
+      confidence: 0.72,
+      source: 'bundled-static',
+      matched: false,
+      reformedBeforeAttempt: false,
+      recordedAt: '2026-12-07T00:00:00Z',
+    },
+    {
+      promptId: '2',
+      targetLabel: 'T',
+      attemptNumber: 2,
+      predictedLabel: 'N',
+      confidence: 0.74,
+      source: 'bundled-static',
+      matched: false,
+      reformedBeforeAttempt: true,
+      recordedAt: '2026-12-07T00:00:05Z',
+    },
+    {
+      promptId: '3',
+      targetLabel: 'T',
+      attemptNumber: 3,
+      predictedLabel: 'T',
+      confidence: 0.85,
+      source: 'bundled-static',
+      matched: true,
+      reformedBeforeAttempt: true,
+      recordedAt: '2026-12-07T00:00:10Z',
+    },
+    {
+      promptId: '4',
+      targetLabel: 'A',
+      attemptNumber: 1,
+      predictedLabel: 'A',
+      confidence: 0.91,
+      source: 'bundled-static',
+      matched: true,
+      reformedBeforeAttempt: true,
+      recordedAt: '2026-12-07T00:00:15Z',
+    },
+  ];
+
+  const rows = summarizeWeakLettersForSelfTest(attempts);
+  assert.equal(rows.length, 10);
+  const tRow = rows.find((r) => r.letter === 'T');
+  assert.ok(tRow);
+  assert.equal(tRow.attempts, 3);
+  assert.equal(tRow.hits, 1);
+  assert.ok(tRow.hitRate !== null && Math.abs(tRow.hitRate - 1 / 3) < 1e-6);
+  assert.deepEqual(tRow.confusions, [{ predictedLabel: 'N', count: 2 }]);
+
+  const aRow = rows.find((r) => r.letter === 'A');
+  assert.ok(aRow);
+  assert.equal(aRow.hitRate, 1);
+  assert.deepEqual(aRow.confusions, []);
+
+  const dRow = rows.find((r) => r.letter === 'D');
+  assert.ok(dRow);
+  assert.equal(dRow.attempts, 0);
+  assert.equal(dRow.hitRate, null);
+});
+
+test('isl-dynamic-v2: bundled artifacts verify SHA-256, TF.js [1,30,126]->[1,50] inference, INCLUDE-50 labels, and Not independently evaluated guardrails', async () => {
+  await tf.setBackend('cpu');
+  await tf.ready();
+
+  // 1. Active loader points to isl-dynamic-v2 (never retired isl-dynamic-v1)
+  assert.equal(BUNDLED_ISL_DYNAMIC_MODEL_BASE, '/models/isl-dynamic-v2');
+  assert.equal(getBundledDynamicModelBaseUrl('ISL'), '/models/isl-dynamic-v2');
+
+  // 2. Verify all 4 files exist and SHA-256 matches metadata + evaluation
+  const v2Dir = path.resolve(process.cwd(), 'public/models/isl-dynamic-v2');
+  const modelJsonBytes = fs.readFileSync(path.join(v2Dir, 'model.json'));
+  const weightsBytes = fs.readFileSync(path.join(v2Dir, 'weights.bin'));
+  const meta = JSON.parse(fs.readFileSync(path.join(v2Dir, 'metadata.json'), 'utf8')) as BundledModelMetadata & {
+    modelContentHash?: string;
+    aspectRatioLabel?: string;
+    aspectHandling?: string;
+  };
+  const evalManifest = JSON.parse(fs.readFileSync(path.join(v2Dir, 'evaluation.json'), 'utf8'));
+
+  const computedHash = await computeSha256Hex([
+    new Uint8Array(modelJsonBytes),
+    new Uint8Array(weightsBytes),
+  ]);
+  assert.equal(computedHash, 'd11ccdbbe888e8ecfb6762fe49d6863be22d0ffeb3f263dc51b8ec47aea8e96a');
+  assert.equal(meta.version, '2.0.0');
+  assert.equal(meta.mode, 'dynamic');
+  assert.equal(meta.sequenceLength, 30);
+  assert.equal(meta.inputDim, 126);
+  assert.equal(meta.featureSetVersion, 'landmarks-v1');
+  assert.equal(meta.contentHash, computedHash);
+  assert.equal(meta.modelContentHash, computedHash);
+  assert.equal(evalManifest.modelVersion, '2.0.0');
+  assert.equal(evalManifest.modelContentHash, computedHash);
+  assert.equal(meta.aspectRatioLabel, '16:9');
+  assert.equal(evalManifest.aspectHandling?.aspectRatioLabel, '16:9');
+
+  // 3. Schema and non-signer-held-out guardrails
+  assert.equal(validateEvaluationManifestShape(evalManifest), true);
+  assert.equal(evalManifest.heldOutBySigner, false);
+  assert.equal(evalManifest.testSetPreviouslyInspected, false);
+  assert.equal(evalManifest.dataLimitationLabel, 'small-public-dataset');
+  assert.equal(evalManifest.dataset.license, 'CC-BY-4.0');
+  assert.equal(evalManifest.dataset.documentedSigners, 7);
+
+  // UI evaluation gate MUST suppress accuracy and show "Not independently evaluated"
+  const evalCheck = verifyModelEvaluation({
+    metadata: meta,
+    loadedModelHash: computedHash,
+    manifest: evalManifest,
+  });
+  assert.equal(evalCheck.verified, false);
+  if (!evalCheck.verified) {
+    assert.equal(evalCheck.displayLabel, 'Not independently evaluated');
+    assert.equal(evalCheck.reason, 'not-signer-held-out');
+    assert.equal(evalCheck.manifestMeta?.documentedSigners, 7);
+    assert.equal(evalCheck.manifestMeta?.datasetLicense, 'CC-BY-4.0');
+  }
+
+  // Hash integrity passes independently of signer-held-out verification
+  assert.equal(isModelHashVerified(evalCheck), true);
+  const badHashCheck = verifyModelEvaluation({
+    metadata: meta,
+    loadedModelHash: FIXTURE_MISMATCHED_MODEL_HASH,
+    manifest: evalManifest,
+  });
+  assert.equal(isModelHashVerified(badHashCheck), false);
+
+  // 4. Label parity with src/config/islVocabulary.json (50 model-supported words, 0 reviewed)
+  assert.equal(meta.labels.length, 50);
+  const vocabCheck = validateIslVocabularyConfig(ISL_VOCABULARY_CONFIG, meta.labels);
+  assert.equal(vocabCheck.valid, true, `ISL vocab mismatch: ${vocabCheck.errors.join('; ')}`);
+  assert.equal(getIslVocabularyStatusCounts(ISL_VOCABULARY_ENTRIES).reviewed, 0);
+
+  // 5. TF.js loads model cleanly and predicts [1, 30, 126] -> [1, 50]
+  const modelJson = JSON.parse(modelJsonBytes.toString('utf8'));
+  const weightData = weightsBytes.buffer.slice(
+    weightsBytes.byteOffset,
+    weightsBytes.byteOffset + weightsBytes.byteLength,
+  );
+  const weightSpecs = modelJson.weightsManifest.flatMap(
+    (m: { weights: tf.io.WeightsManifestEntry[] }) => m.weights,
+  );
+  const model = await tf.loadLayersModel(
+    tf.io.fromMemory({
+      modelTopology: modelJson.modelTopology,
+      weightSpecs,
+      weightData,
+    }),
+  );
+  try {
+    assert.deepEqual(model.inputs[0].shape, [null, 30, 126]);
+    const sampleFrame = normalizeTwoHandFrame(generateSimulatedIslHandPose('A', 0), 1, 16 / 9);
+    const seq30 = Array.from({ length: 30 }, () => sampleFrame);
+    const probs = tf.tidy(() => {
+      const x = tf.tensor3d([seq30]);
+      const out = model.predict(x) as tf.Tensor;
+      return Array.from(out.dataSync());
+    });
+    assert.equal(probs.length, 50);
+    assert.ok(probs.every((p) => Number.isFinite(p) && p >= 0 && p <= 1));
+    assert.ok(Math.abs(probs.reduce((a, b) => a + b, 0) - 1) < 1e-4);
+  } finally {
+    model.dispose();
+  }
+
+  // 6. Classifier source state: active when verified, unavailable banner when missing or hash-unverified
+  const activeState = resolveActiveClassifierState({
+    language: 'ISL',
+    bundledStaticMeta: null,
+    bundledStaticLoadAttempted: true,
+    bundledDynamicMeta: { version: meta.version },
+    bundledDynamicHashVerified: true,
+    useCustomModels: false,
+    hasCustomStatic: false,
+    hasCustomDynamic: false,
+    personalCalibrationActive: false,
+    lastPredictionSource: 'bundled-dynamic',
+  });
+  assert.equal(activeState.islWordRecognitionUnavailable, false);
+  assert.equal(activeState.islUnavailableMessage, null);
+  assert.equal(activeState.activeSourceLabel, 'Bundled model v2.0.0');
+
+  const unverifiedState = resolveActiveClassifierState({
+    language: 'ISL',
+    bundledStaticMeta: null,
+    bundledStaticLoadAttempted: true,
+    bundledDynamicMeta: { version: meta.version },
+    bundledDynamicHashVerified: false,
+    useCustomModels: false,
+    hasCustomStatic: false,
+    hasCustomDynamic: false,
+    personalCalibrationActive: false,
+    lastPredictionSource: 'none',
+  });
+  assert.equal(unverifiedState.islWordRecognitionUnavailable, true);
+  assert.equal(unverifiedState.islUnavailableMessage, ISL_UNAVAILABLE_MESSAGE);
+
+  // 7. Historical isl-dynamic-v1 metadata/evaluation remain intact and v1 weights were NOT fabricated
+  const v1Dir = path.resolve(process.cwd(), 'public/models/isl-dynamic-v1');
+  assert.equal(fs.existsSync(path.join(v1Dir, 'metadata.json')), true);
+  assert.equal(fs.existsSync(path.join(v1Dir, 'evaluation.json')), true);
+  assert.equal(fs.existsSync(path.join(v1Dir, 'model.json')), false);
+  assert.equal(fs.existsSync(path.join(v1Dir, 'weights.bin')), false);
+});
+
+
 
 
 
